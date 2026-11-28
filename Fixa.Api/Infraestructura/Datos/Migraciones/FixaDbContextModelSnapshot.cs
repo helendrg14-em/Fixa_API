@@ -680,91 +680,91 @@ namespace Fixa.Api.Infraestructura.Datos.Migraciones
                         {
                             Id = 1L,
                             Activa = true,
-                            Cuerpo = "Recibimos tu reporte {codigo}. Te avisaremos cuando avance.",
+                            Cuerpo = "Estado Reporte en: {estado}",
                             Estado = "recibida",
-                            FechaActualizacion = new DateTime(2026, 11, 27, 8, 0, 0, 0, DateTimeKind.Unspecified),
-                            Titulo = "FIXA: tu reporte cambió de estado"
+                            FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
+                            Titulo = "FIXA: reporte {codigo}"
                         },
                         new
                         {
                             Id = 2L,
                             Activa = true,
-                            Cuerpo = "Tu reporte {codigo} está en revisión por la unidad responsable.",
+                            Cuerpo = "Estado Reporte en: {estado}",
                             Estado = "en_revision",
-                            FechaActualizacion = new DateTime(2026, 11, 27, 8, 0, 0, 0, DateTimeKind.Unspecified),
-                            Titulo = "FIXA: tu reporte cambió de estado"
+                            FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
+                            Titulo = "FIXA: reporte {codigo}"
                         },
                         new
                         {
                             Id = 3L,
                             Activa = true,
-                            Cuerpo = "Tu reporte {codigo} fue asignado a la unidad que lo atenderá.",
+                            Cuerpo = "Estado Reporte en: {estado}",
                             Estado = "asignada",
-                            FechaActualizacion = new DateTime(2026, 11, 27, 8, 0, 0, 0, DateTimeKind.Unspecified),
-                            Titulo = "FIXA: tu reporte cambió de estado"
+                            FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
+                            Titulo = "FIXA: reporte {codigo}"
                         },
                         new
                         {
                             Id = 4L,
                             Activa = true,
-                            Cuerpo = "Tu reporte {codigo} ya tiene una cuadrilla y una fecha de atención.",
+                            Cuerpo = "Estado Reporte en: {estado}",
                             Estado = "programada",
-                            FechaActualizacion = new DateTime(2026, 11, 27, 8, 0, 0, 0, DateTimeKind.Unspecified),
-                            Titulo = "FIXA: tu reporte cambió de estado"
+                            FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
+                            Titulo = "FIXA: reporte {codigo}"
                         },
                         new
                         {
                             Id = 5L,
                             Activa = true,
-                            Cuerpo = "Una cuadrilla está atendiendo tu reporte {codigo}.",
+                            Cuerpo = "Estado Reporte en: {estado}",
                             Estado = "en_atencion",
-                            FechaActualizacion = new DateTime(2026, 11, 27, 8, 0, 0, 0, DateTimeKind.Unspecified),
-                            Titulo = "FIXA: tu reporte cambió de estado"
+                            FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
+                            Titulo = "FIXA: reporte {codigo}"
                         },
                         new
                         {
                             Id = 6L,
                             Activa = true,
-                            Cuerpo = "El trabajo de tu reporte {codigo} se está verificando.",
+                            Cuerpo = "Estado Reporte en: {estado}",
                             Estado = "pendiente_validacion",
-                            FechaActualizacion = new DateTime(2026, 11, 27, 8, 0, 0, 0, DateTimeKind.Unspecified),
-                            Titulo = "FIXA: tu reporte cambió de estado"
+                            FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
+                            Titulo = "FIXA: reporte {codigo}"
                         },
                         new
                         {
                             Id = 7L,
                             Activa = true,
-                            Cuerpo = "Tu reporte {codigo} fue atendido. Confirma en la app si quedaste conforme.",
+                            Cuerpo = "Estado Reporte en: {estado}",
                             Estado = "cerrada",
-                            FechaActualizacion = new DateTime(2026, 11, 27, 8, 0, 0, 0, DateTimeKind.Unspecified),
-                            Titulo = "FIXA: tu reporte cambió de estado"
+                            FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
+                            Titulo = "FIXA: reporte {codigo}"
                         },
                         new
                         {
                             Id = 8L,
                             Activa = true,
-                            Cuerpo = "Tu reporte {codigo} no pudo ser atendido. Revisa el motivo en la app.",
+                            Cuerpo = "Estado Reporte en: {estado}",
                             Estado = "rechazada",
-                            FechaActualizacion = new DateTime(2026, 11, 27, 8, 0, 0, 0, DateTimeKind.Unspecified),
-                            Titulo = "FIXA: tu reporte cambió de estado"
+                            FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
+                            Titulo = "FIXA: reporte {codigo}"
                         },
                         new
                         {
                             Id = 9L,
                             Activa = true,
-                            Cuerpo = "Tu reporte {codigo} se unió a otro caso del mismo problema.",
+                            Cuerpo = "Estado Reporte en: {estado}",
                             Estado = "duplicada",
-                            FechaActualizacion = new DateTime(2026, 11, 27, 8, 0, 0, 0, DateTimeKind.Unspecified),
-                            Titulo = "FIXA: tu reporte cambió de estado"
+                            FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
+                            Titulo = "FIXA: reporte {codigo}"
                         },
                         new
                         {
                             Id = 10L,
                             Activa = true,
-                            Cuerpo = "Tu reporte {codigo} fue derivado a la entidad que corresponde.",
+                            Cuerpo = "Estado Reporte en: {estado}",
                             Estado = "derivada",
-                            FechaActualizacion = new DateTime(2026, 11, 27, 8, 0, 0, 0, DateTimeKind.Unspecified),
-                            Titulo = "FIXA: tu reporte cambió de estado"
+                            FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
+                            Titulo = "FIXA: reporte {codigo}"
                         });
                 });
 

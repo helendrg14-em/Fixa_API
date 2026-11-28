@@ -41,7 +41,9 @@ public sealed class FirebaseAdapter(IConfiguration configuracion, ILogger<Fireba
             {
                 Token = destino,
 #pragma warning restore CS0618
-                Notification = new Notification { Title = aviso.Titulo, Body = aviso.Mensaje },
+                // Solo datos: así la app dibuja la tarjeta de FIXA también en segundo plano.
+                Data = new Dictionary<string, string> { ["titulo"] = aviso.Titulo, ["cuerpo"] = aviso.Mensaje },
+                Android = new AndroidConfig { Priority = Priority.High },
             }, cancelacion);
             return true;
         }

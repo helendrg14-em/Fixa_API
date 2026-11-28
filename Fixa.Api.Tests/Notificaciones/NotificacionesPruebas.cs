@@ -129,6 +129,21 @@ public sealed class NotificacionesPruebas(EntornoPruebas entorno) : PruebaApi(en
     // ---------------------------------------------------------------- Avisos y reintento
 
     [Fact]
+    public async Task El_aviso_dice_el_estado_y_el_titulo_lleva_el_codigo()
+    {
+        var token = $"token-{Guid.NewGuid():N}";
+        var reporte = await ReporteConTokenAsync(token);
+        await PasarARevisionAsync(reporte.CasoId);
+        var supervisor = await ComoAsync(Usuarios.SupervisorVialidad);
+        (await supervisor.PatchAsJsonAsync($"/api/v1/panel/casos/{reporte.CasoId}/prioridad",
+            new { prioridad = "alta", justificacion = "Afecta a una avenida principal." })).EnsureSuccessStatusCode();
+
+        Assert.Contains(Canal.Enviados, envio => envio.Destino == token
+            && envio.Aviso.Titulo == $"FIXA: reporte {reporte.Codigo}"
+            && envio.Aviso.Mensaje == "Estado Reporte en: Asignada");
+    }
+
+    [Fact]
     public async Task El_aviso_usa_el_texto_de_la_plantilla_y_se_puede_reintentar()
     {
         var admin = await ComoAsync(Usuarios.Administrador);

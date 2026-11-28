@@ -13,7 +13,8 @@ namespace Fixa.Api.Infraestructura.Notificaciones;
 /// </summary>
 public sealed class ServicioNotificaciones(FixaDbContext db, IEnumerable<ICanalNotificacion> canales)
 {
-    private const string TituloPorDefecto = "FIXA: tu reporte cambió de estado";
+    private const string TituloPorDefecto = "FIXA: reporte {codigo}";
+    private const string CuerpoPorDefecto = "Estado Reporte en: {estado}";
 
     public async Task NotificarAsync(EventoHistorial evento, EstadoCaso estado, CancellationToken cancelacion)
     {
@@ -82,7 +83,9 @@ public sealed class ServicioNotificaciones(FixaDbContext db, IEnumerable<ICanalN
         return db.PlantillasNotificacion.AsNoTracking().FirstOrDefaultAsync(p => p.Estado == estadoBd, cancelacion);
     }
 
-    private static Aviso Redactar(PlantillaNotificacion? plantilla, EstadoCaso estado, string codigo) => plantilla is null
-        ? new Aviso(TituloPorDefecto, $"El reporte {codigo} ahora está: {estado.Texto()}.")
-        : new Aviso(plantilla.Titulo, plantilla.Cuerpo.Replace("{codigo}", codigo).Replace("{estado}", estado.Texto()));
+    private static Aviso Redactar(PlantillaNotificacion? plantilla, EstadoCaso estado, string codigo)
+    {
+        string Completar(string texto) => texto.Replace("{codigo}", codigo).Replace("{estado}", estado.Texto());
+        return new Aviso(Completar(plantilla?.Titulo ?? TituloPorDefecto), Completar(plantilla?.Cuerpo ?? CuerpoPorDefecto));
+    }
 }

@@ -680,7 +680,7 @@ namespace Fixa.Api.Infraestructura.Datos.Migraciones
                         {
                             Id = 1L,
                             Activa = true,
-                            Cuerpo = "Estado Reporte en: {estado}",
+                            Cuerpo = "Estado de tu Reporte: {estado}",
                             Estado = "recibida",
                             FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
                             Titulo = "FIXA: reporte {codigo}"
@@ -689,7 +689,7 @@ namespace Fixa.Api.Infraestructura.Datos.Migraciones
                         {
                             Id = 2L,
                             Activa = true,
-                            Cuerpo = "Estado Reporte en: {estado}",
+                            Cuerpo = "Estado de tu Reporte: {estado}",
                             Estado = "en_revision",
                             FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
                             Titulo = "FIXA: reporte {codigo}"
@@ -698,7 +698,7 @@ namespace Fixa.Api.Infraestructura.Datos.Migraciones
                         {
                             Id = 3L,
                             Activa = true,
-                            Cuerpo = "Estado Reporte en: {estado}",
+                            Cuerpo = "Estado de tu Reporte: {estado}",
                             Estado = "asignada",
                             FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
                             Titulo = "FIXA: reporte {codigo}"
@@ -707,7 +707,7 @@ namespace Fixa.Api.Infraestructura.Datos.Migraciones
                         {
                             Id = 4L,
                             Activa = true,
-                            Cuerpo = "Estado Reporte en: {estado}",
+                            Cuerpo = "Estado de tu Reporte: {estado}",
                             Estado = "programada",
                             FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
                             Titulo = "FIXA: reporte {codigo}"
@@ -716,7 +716,7 @@ namespace Fixa.Api.Infraestructura.Datos.Migraciones
                         {
                             Id = 5L,
                             Activa = true,
-                            Cuerpo = "Estado Reporte en: {estado}",
+                            Cuerpo = "Estado de tu Reporte: {estado}",
                             Estado = "en_atencion",
                             FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
                             Titulo = "FIXA: reporte {codigo}"
@@ -725,7 +725,7 @@ namespace Fixa.Api.Infraestructura.Datos.Migraciones
                         {
                             Id = 6L,
                             Activa = true,
-                            Cuerpo = "Estado Reporte en: {estado}",
+                            Cuerpo = "Estado de tu Reporte: {estado}",
                             Estado = "pendiente_validacion",
                             FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
                             Titulo = "FIXA: reporte {codigo}"
@@ -734,7 +734,7 @@ namespace Fixa.Api.Infraestructura.Datos.Migraciones
                         {
                             Id = 7L,
                             Activa = true,
-                            Cuerpo = "Estado Reporte en: {estado}",
+                            Cuerpo = "Estado de tu Reporte: {estado}",
                             Estado = "cerrada",
                             FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
                             Titulo = "FIXA: reporte {codigo}"
@@ -743,7 +743,7 @@ namespace Fixa.Api.Infraestructura.Datos.Migraciones
                         {
                             Id = 8L,
                             Activa = true,
-                            Cuerpo = "Estado Reporte en: {estado}",
+                            Cuerpo = "Estado de tu Reporte: {estado}",
                             Estado = "rechazada",
                             FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
                             Titulo = "FIXA: reporte {codigo}"
@@ -752,7 +752,7 @@ namespace Fixa.Api.Infraestructura.Datos.Migraciones
                         {
                             Id = 9L,
                             Activa = true,
-                            Cuerpo = "Estado Reporte en: {estado}",
+                            Cuerpo = "Estado de tu Reporte: {estado}",
                             Estado = "duplicada",
                             FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
                             Titulo = "FIXA: reporte {codigo}"
@@ -761,7 +761,7 @@ namespace Fixa.Api.Infraestructura.Datos.Migraciones
                         {
                             Id = 10L,
                             Activa = true,
-                            Cuerpo = "Estado Reporte en: {estado}",
+                            Cuerpo = "Estado de tu Reporte: {estado}",
                             Estado = "derivada",
                             FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0, 0, DateTimeKind.Unspecified),
                             Titulo = "FIXA: reporte {codigo}"

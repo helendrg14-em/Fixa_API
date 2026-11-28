@@ -140,7 +140,7 @@ public sealed class NotificacionesPruebas(EntornoPruebas entorno) : PruebaApi(en
 
         Assert.Contains(Canal.Enviados, envio => envio.Destino == token
             && envio.Aviso.Titulo == $"FIXA: reporte {reporte.Codigo}"
-            && envio.Aviso.Mensaje == "Estado Reporte en: Asignada");
+            && envio.Aviso.Mensaje == "Estado de tu Reporte: Asignada");
     }
 
     [Fact]

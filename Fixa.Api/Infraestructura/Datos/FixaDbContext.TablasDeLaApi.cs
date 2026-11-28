@@ -58,7 +58,7 @@ public partial class FixaDbContext
             Id = indice + 1,
             Estado = estado.ABd(),
             Titulo = "FIXA: reporte {codigo}",
-            Cuerpo = "Estado Reporte en: {estado}",
+            Cuerpo = "Estado de tu Reporte: {estado}",
             Activa = true,
             FechaActualizacion = new DateTime(2026, 11, 28, 18, 0, 0),
         });

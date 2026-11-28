@@ -14,7 +14,7 @@ namespace Fixa.Api.Infraestructura.Notificaciones;
 public sealed class ServicioNotificaciones(FixaDbContext db, IEnumerable<ICanalNotificacion> canales)
 {
     private const string TituloPorDefecto = "FIXA: reporte {codigo}";
-    private const string CuerpoPorDefecto = "Estado Reporte en: {estado}";
+    private const string CuerpoPorDefecto = "Estado de tu Reporte: {estado}";
 
     public async Task NotificarAsync(EventoHistorial evento, EstadoCaso estado, CancellationToken cancelacion)
     {

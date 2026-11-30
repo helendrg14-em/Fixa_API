@@ -2,15 +2,14 @@ using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Registro;
 
-/// <summary>Registro de reportes y consulta de seguimiento del ciudadano (RF-01, RF-02, RF-07, RN-02, RN-07).</summary>
 public sealed class RegistroReportesPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     [Fact]
     public async Task Las_fechas_se_guardan_en_hora_de_Bolivia_aunque_el_servidor_este_en_UTC()
     {
-        var antes = Fixa.Api.Dominio.HoraBolivia.Ahora().AddMinutes(-2);
+        var antes = Fixa.Api.Modelos.HoraBolivia.Ahora().AddMinutes(-2);
         var reporte = await RegistrarReporteAsync();
-        var despues = Fixa.Api.Dominio.HoraBolivia.Ahora().AddMinutes(2);
+        var despues = Fixa.Api.Modelos.HoraBolivia.Ahora().AddMinutes(2);
 
         var creacion = await Entorno.EscalarAsync<DateTime>("SELECT fecha_creacion FROM casos WHERE id = $1", reporte.CasoId);
         var evento = await Entorno.EscalarAsync<DateTime>("SELECT fecha_hora FROM eventos_historial WHERE caso_id = $1", reporte.CasoId);
@@ -72,7 +71,7 @@ public sealed class RegistroReportesPruebas(EntornoPruebas entorno) : PruebaApi(
     }
 
     [Theory]
-    [InlineData("drenaje")] // fuera del alcance (RN-01)
+    [InlineData("drenaje")]
     [InlineData("seguridad")]
     public async Task Solo_se_aceptan_las_tres_categorias(string categoria)
     {

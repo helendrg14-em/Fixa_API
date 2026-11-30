@@ -1,17 +1,9 @@
-using Fixa.Api.Infraestructura.Seguridad;
+using Fixa.Api.Seguridad;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 
 namespace Fixa.Api.Tests.Infraestructura;
 
-/// <summary>
-/// Crea una base de datos nueva para cada ejecución de las pruebas, con el esquema de Laravel
-/// (Datos/schema.sql) y datos ficticios, y la borra al terminar. Como el historial es
-/// inmutable, las pruebas no limpian datos: cada una registra sus propios reportes.
-///
-/// El servidor sale de la variable FIXA_PRUEBAS_DB (en GitHub Actions) o, en tu PC, de la
-/// misma conexión que la API tiene en User Secrets. Así no hay contraseñas en el repositorio.
-/// </summary>
 public sealed class EntornoPruebas : IAsyncLifetime
 {
     public const string Password = "Prueba-12345";
@@ -53,7 +45,6 @@ public sealed class EntornoPruebas : IAsyncLifetime
         await EjecutarEnServidorAsync($"DROP DATABASE IF EXISTS {BaseDatos} WITH (FORCE)");
     }
 
-    /// <summary>Token JWT de un funcionario de prueba (se pide una sola vez por usuario).</summary>
     public async Task<string> TokenAsync(string correo)
     {
         if (tokens.TryGetValue(correo, out var token))
@@ -82,7 +73,6 @@ public sealed class EntornoPruebas : IAsyncLifetime
         await comando.ExecuteNonQueryAsync();
     }
 
-    /// <summary>Crea un funcionario de prueba y devuelve su id.</summary>
     public async Task<long> CrearUsuarioAsync(string correo, string rol, long? unidad, long? cuadrilla, bool activo = true) =>
         await EscalarAsync<long>(
             """

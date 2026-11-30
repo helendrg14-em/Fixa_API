@@ -1,9 +1,8 @@
-using Fixa.Api.Dominio;
+using Fixa.Api.Modelos;
 using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Estados;
 
-/// <summary>Corregir la categoría con motivo: el caso pasa a la unidad de la nueva categoría (RF-04).</summary>
 public sealed class ReclasificacionPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     private static string Ruta(long caso) => $"/api/v1/panel/casos/{caso}/categoria";

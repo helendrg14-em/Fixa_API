@@ -1,10 +1,10 @@
+using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
-using Fixa.Api.Infraestructura;
-using Fixa.Api.Infraestructura.Datos;
-using Fixa.Api.Infraestructura.Seguridad;
-using Fixa.Api.Modulos.Auth;
-using Fixa.Api.Modulos.Casos;
-using Fixa.Api.Modulos.Indicadores;
+using Fixa.Api.Seguridad;
+using Fixa.Api.Servicios;
+using Fixa.Api.Servicios.Auth;
+using Fixa.Api.Servicios.Casos;
+using Fixa.Api.Servicios.Indicadores;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -12,16 +12,12 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Ninguna petición puede superar 10 MB (el registro admite hasta 3 fotos de 3 MB).
 builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 10 * 1024 * 1024);
 
-// Las fechas se guardan en hora local de Bolivia (convención de Laravel): ZonaHorariaBolivia
-// fija la zona de cada sesión, aunque el servidor de PostgreSQL esté en UTC (Docker, Supabase).
 builder.Services.AddDbContextPool<FixaDbContext>(opciones => opciones
     .UseNpgsql(builder.Configuration.GetConnectionString("Fixa"), npgsql => npgsql.UseNetTopologySuite())
     .AddInterceptors(new ZonaHorariaBolivia()));
 
-// Singleton: se configura una sola vez al arrancar, con la clave de User Secrets o de Render.
 ServicioAutenticacion.Instancia.Configurar(builder.Configuration["Jwt:Clave"]);
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -29,7 +25,6 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     {
         opciones.MapInboundClaims = true;
         opciones.TokenValidationParameters = ServicioAutenticacion.Instancia.ParametrosValidacion();
-        // Una cuenta desactivada pierde el acceso aunque su token siga vigente (igual que en Filament).
         opciones.Events = new JwtBearerEvents
         {
             OnTokenValidated = async contexto =>
@@ -43,7 +38,6 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-// Seguro por defecto: todo endpoint exige token salvo los marcados con [AllowAnonymous].
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
@@ -67,18 +61,14 @@ builder.Services.AddOpenApi(openApi => openApi.AddDocumentTransformer<TokenEnOpe
 
 var app = builder.Build();
 
-// Aplica las migraciones de EF Core de las tablas propias de la API. Las demás tablas las crea Laravel.
 using (var alcance = app.Services.CreateScope())
     alcance.ServiceProvider.GetRequiredService<FixaDbContext>().Database.Migrate();
 
-// Primero: la IP real del vecino y el esquema https, antes de cualquier límite o redirección.
 app.UseProxyDeConfianza();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCabecerasSeguridad();
 
-// Documentación de la API en todos los entornos: la dirección raíz abre Swagger UI. Los
-// endpoints siguen protegidos; para probar los del panel se usa Authorize con el token.
 app.MapOpenApi().AllowAnonymous();
 app.UseSwaggerUI(swagger =>
 {
@@ -98,7 +88,6 @@ app.UseAuthentication();
 app.UseRateLimiter();
 app.UseAuthorization();
 
-// Render la consulta para saber si la API está viva; el panel y la app, para despertarla.
 app.MapGet("/salud", async (FixaDbContext db, CancellationToken cancelacion) =>
     await db.Database.CanConnectAsync(cancelacion) ? Results.Ok(new EstadoSalud("ok")) : Results.StatusCode(StatusCodes.Status503ServiceUnavailable))
     .AllowAnonymous().ExcludeFromDescription();
@@ -107,5 +96,4 @@ app.MapControllers();
 
 app.Run();
 
-// Permite que las pruebas de integración levanten la API (WebApplicationFactory<Program>).
 public partial class Program;

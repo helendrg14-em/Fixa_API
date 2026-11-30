@@ -1,0 +1,19 @@
+using System;
+using System.Collections.Generic;
+
+namespace Fixa.Api.Modelos.Entidades;
+
+public partial class Evidencia
+{
+    public long Id { get; set; }
+
+    public long IntervencionId { get; set; }
+
+    public string Tipo { get; set; } = null!;
+
+    public string Url { get; set; } = null!;
+
+    public string? Descripcion { get; set; }
+
+    public virtual Intervencion Intervencion { get; set; } = null!;
+}

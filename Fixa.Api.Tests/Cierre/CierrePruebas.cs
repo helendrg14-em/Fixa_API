@@ -1,9 +1,8 @@
-using Fixa.Api.Dominio;
+using Fixa.Api.Modelos;
 using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Cierre;
 
-/// <summary>Intervención del técnico y cierre con evidencia solo por el supervisor (RF-09, RF-10, RN-04).</summary>
 public sealed class CierrePruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     private static string Validacion(long intervencion) => $"/api/v1/panel/casos/intervenciones/{intervencion}/validacion";
@@ -29,9 +28,9 @@ public sealed class CierrePruebas(EntornoPruebas entorno) : PruebaApi(entorno)
     }
 
     [Theory]
-    [InlineData("fotografia", null, false)]     // sin foto
-    [InlineData("acta_tecnica", null, true)]    // acta sin explicación
-    [InlineData("video", null, true)]           // tipo inexistente
+    [InlineData("fotografia", null, false)]
+    [InlineData("acta_tecnica", null, true)]
+    [InlineData("video", null, true)]
     public async Task La_evidencia_incompleta_es_rechazada(string tipo, string? descripcion, bool conFoto)
     {
         var caso = await CasoEnAsync(EstadoCaso.EnAtencion);

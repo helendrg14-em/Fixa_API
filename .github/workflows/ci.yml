@@ -1,6 +1,3 @@
-# FIXA API — Integración continua (T02)
-# En cada push o pull request a main: compila la API y corre las pruebas automáticas de
-# registro, permisos, estados y cierre contra una base PostGIS temporal.
 name: CI
 
 on:
@@ -19,11 +16,10 @@ jobs:
 
     services:
       postgis:
-        # Misma imagen que la base local de Laravel (docker compose).
         image: postgis/postgis:17-3.5
         env:
           POSTGRES_USER: fixa
-          POSTGRES_PASSWORD: fixa_ci # solo existe dentro de esta máquina temporal
+          POSTGRES_PASSWORD: fixa_ci
           POSTGRES_DB: postgres
         ports:
           - 5432:5432

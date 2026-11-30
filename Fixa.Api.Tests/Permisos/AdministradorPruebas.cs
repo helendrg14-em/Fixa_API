@@ -1,12 +1,8 @@
-using Fixa.Api.Dominio;
+using Fixa.Api.Modelos;
 using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Permisos;
 
-/// <summary>
-/// El administrador hace todo lo del supervisor en cualquier unidad, incluido cerrar casos, y
-/// registra reportes desde el panel (requerimientos v1.2, pedido del docente).
-/// </summary>
 public sealed class AdministradorPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     private const string RutaReportes = "/api/v1/panel/reportes";
@@ -72,7 +68,6 @@ public sealed class AdministradorPruebas(EntornoPruebas entorno) : PruebaApi(ent
 
         var respuesta = await admin.PatchAsJsonAsync($"/api/v1/panel/casos/{caso}/estado", new { estado = "en_revision" });
 
-        // Una cuenta desactivada pierde el acceso al instante, aunque su token siga vigente.
         Assert.Equal(HttpStatusCode.Unauthorized, respuesta.StatusCode);
         Assert.Equal("recibida", await EstadoAsync(caso));
     }

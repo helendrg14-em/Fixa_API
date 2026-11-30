@@ -1,0 +1,77 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+using Fixa.Api.Modelos;
+using Fixa.Api.Modelos.Entidades;
+using Fixa.Api.Seguridad;
+using Microsoft.IdentityModel.Tokens;
+
+namespace Fixa.Api.Servicios.Auth;
+
+public sealed class ServicioAutenticacion
+{
+    private static readonly Lazy<ServicioAutenticacion> instancia = new(() => new ServicioAutenticacion());
+
+    public static ServicioAutenticacion Instancia => instancia.Value;
+
+    public static readonly TimeSpan DuracionSesion = TimeSpan.FromMinutes(15);
+
+    private SymmetricSecurityKey? clave;
+
+    private ServicioAutenticacion() { }
+
+    public void Configurar(string? claveSecreta)
+    {
+        if (claveSecreta is null || Encoding.UTF8.GetByteCount(claveSecreta) < 32)
+            throw new InvalidOperationException("Jwt:Clave debe tener al menos 32 caracteres.");
+        clave = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(claveSecreta));
+    }
+
+    public SymmetricSecurityKey Clave =>
+        clave ?? throw new InvalidOperationException("Falta configurar Jwt:Clave.");
+
+    public TokenValidationParameters ParametrosValidacion() => new()
+    {
+        ValidateIssuer = false,
+        ValidateAudience = false,
+        ValidateIssuerSigningKey = true,
+        IssuerSigningKey = Clave,
+        ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+        RequireExpirationTime = true,
+        ClockSkew = TimeSpan.Zero,
+    };
+
+    public string NormalizarCorreo(string correo) => correo.Trim().ToLowerInvariant();
+
+    public bool Credenciales(Usuario? usuario, string password) =>
+        VerificadorClave.Verificar(password, usuario?.PasswordHash);
+
+    public bool PuedeEntrar(Usuario usuario) =>
+        usuario.Activo
+        && !usuario.DebeRegistrarPassword
+        && ValoresBd.TryDesdeBd<TipoUsuario>(usuario.Rol, out var rol)
+        && rol != TipoUsuario.Operador;
+
+    public (string Token, DateTime Expira) CrearToken(Usuario usuario)
+    {
+        var expira = DateTime.UtcNow.Add(DuracionSesion);
+        var datos = new[]
+        {
+            new Claim(JwtRegisteredClaimNames.Sub, usuario.Id.ToString()),
+            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new Claim(ClaimTypes.Role, usuario.Rol),
+            new Claim(ClaimTypes.Name, $"{usuario.Nombres} {usuario.Apellidos}"),
+        };
+        var token = new JwtSecurityToken(
+            claims: datos,
+            expires: expira,
+            signingCredentials: new SigningCredentials(Clave, SecurityAlgorithms.HmacSha256));
+
+        return (new JwtSecurityTokenHandler().WriteToken(token), expira);
+    }
+
+    public long IdUsuario(ClaimsPrincipal principal) =>
+        long.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id)
+            ? id
+            : throw new UnauthorizedAccessException();
+}

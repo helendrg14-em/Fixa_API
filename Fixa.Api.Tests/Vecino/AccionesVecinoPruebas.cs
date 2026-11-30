@@ -1,24 +1,15 @@
-using Fixa.Api.Dominio;
+using Fixa.Api.Modelos;
 using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Vecino;
 
-/// <summary>
-/// Acciones del vecino sin cuenta: casos cercanos y apoyo (RF-20, RF-21), conformidad con el
-/// cierre (RF-11) y token del celular para los avisos (RF-18).
-/// </summary>
 public sealed class AccionesVecinoPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     private const string Conformidad = "/api/v1/publico/conformidad";
     private const string Dispositivo = "/api/v1/publico/dispositivo";
 
-    // El radio de cercanía de prueba es 30 m; 0,001° de latitud son unos 110 m.
     private const double DesplazamientoLejano = 0.001;
 
-    /// <summary>
-    /// Punto propio de cada prueba dentro del distrito de prueba: las pruebas comparten la base y
-    /// no deben encontrarse entre sí como «cercanas».
-    /// </summary>
     private static (double Latitud, double Longitud) PuntoPropio() =>
         (-17.795 + Random.Shared.NextDouble() * 0.03, -63.195 + Random.Shared.NextDouble() * 0.03);
 
@@ -42,8 +33,6 @@ public sealed class AccionesVecinoPruebas(EntornoPruebas entorno) : PruebaApi(en
         return reporte;
     }
 
-    // ---------------------------------------------------------------- Casos cercanos y apoyo
-
     [Fact]
     public async Task Cercanos_muestra_el_caso_abierto_sin_datos_personales()
     {
@@ -54,8 +43,8 @@ public sealed class AccionesVecinoPruebas(EntornoPruebas entorno) : PruebaApi(en
             $"/api/v1/publico/casos/cercanos?categoria=bache&latitud={Decimal(latitud)}&longitud={Decimal(longitud)}");
 
         Assert.Contains($"\"casoId\":{reporte.CasoId}", respuesta);
-        Assert.DoesNotContain(reporte.Codigo, respuesta);       // RN-07: sin códigos
-        Assert.DoesNotContain("Reporte de prueba", respuesta);  // ni descripciones
+        Assert.DoesNotContain(reporte.Codigo, respuesta);
+        Assert.DoesNotContain("Reporte de prueba", respuesta);
     }
 
     [Fact]
@@ -99,8 +88,6 @@ public sealed class AccionesVecinoPruebas(EntornoPruebas entorno) : PruebaApi(en
         Assert.Equal(1L, await Entorno.EscalarAsync<long>("SELECT count(*) FROM reportes WHERE caso_id = $1 AND es_apoyo", reporte.CasoId));
     }
 
-    // ---------------------------------------------------------------- Conformidad
-
     [Fact]
     public async Task Conformidad_en_un_caso_cerrado_se_registra_una_sola_vez()
     {
@@ -136,14 +123,11 @@ public sealed class AccionesVecinoPruebas(EntornoPruebas entorno) : PruebaApi(en
 
         Assert.Equal(HttpStatusCode.Unauthorized, claveIncorrecta.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, codigoInexistente.StatusCode);
-        // Mismo mensaje en los dos casos (solo cambia el traceId de cada petición).
         var tituloClaveIncorrecta = (await claveIncorrecta.Content.ReadFromJsonAsync<Dictionary<string, object>>())!["title"].ToString();
         var tituloCodigoInexistente = (await codigoInexistente.Content.ReadFromJsonAsync<Dictionary<string, object>>())!["title"].ToString();
         Assert.Equal(AccesoVecinoDenegadoException.Mensaje, tituloClaveIncorrecta);
         Assert.Equal(tituloClaveIncorrecta, tituloCodigoInexistente);
     }
-
-    // ---------------------------------------------------------------- Token del celular
 
     [Fact]
     public async Task El_vecino_puede_actualizar_y_quitar_el_token_del_celular()

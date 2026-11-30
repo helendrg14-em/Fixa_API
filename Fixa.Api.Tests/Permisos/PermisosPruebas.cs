@@ -1,10 +1,9 @@
 using System.Net.Http.Headers;
-using Fixa.Api.Dominio;
+using Fixa.Api.Modelos;
 using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Permisos;
 
-/// <summary>Permisos verificados en el servidor: token, rol, unidad y cuadrilla (RNF-05, RNF-06).</summary>
 public sealed class PermisosPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     [Theory]
@@ -67,7 +66,7 @@ public sealed class PermisosPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
     [Fact]
     public async Task Supervisor_de_otra_unidad_no_ve_ni_cambia_el_caso()
     {
-        var caso = (await RegistrarReporteAsync()).CasoId; // bache: unidad de vialidad
+        var caso = (await RegistrarReporteAsync()).CasoId;
         var ajeno = await ComoAsync(Usuarios.SupervisorAlumbrado);
 
         var detalle = await ajeno.GetAsync($"/api/v1/panel/casos/{caso}");
@@ -81,7 +80,7 @@ public sealed class PermisosPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
     [Fact]
     public async Task Tecnico_de_otra_cuadrilla_no_ve_ni_inicia_la_orden()
     {
-        var caso = await CasoEnAsync(EstadoCaso.Programada); // programado para la cuadrilla A
+        var caso = await CasoEnAsync(EstadoCaso.Programada);
         var ajeno = await ComoAsync(Usuarios.TecnicoCuadrillaB);
 
         var ordenes = await ajeno.GetStringAsync("/api/v1/panel/ordenes");

@@ -1,0 +1,27 @@
+using System;
+using System.Collections.Generic;
+
+namespace Fixa.Api.Modelos.Entidades;
+
+public partial class Categoria
+{
+    public long Id { get; set; }
+
+    public long UnidadId { get; set; }
+
+    public string Nombre { get; set; } = null!;
+
+    public string Descripcion { get; set; } = null!;
+
+    public bool Activa { get; set; }
+
+    public int RadioCercaniaM { get; set; }
+
+    public string Codigo { get; set; } = null!;
+
+    public virtual ICollection<Caso> Casos { get; set; } = new List<Caso>();
+
+    public virtual ICollection<MetaAtencion> MetasAtencion { get; set; } = new List<MetaAtencion>();
+
+    public virtual UnidadResponsable Unidad { get; set; } = null!;
+}

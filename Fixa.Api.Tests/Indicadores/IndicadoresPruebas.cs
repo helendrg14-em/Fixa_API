@@ -1,10 +1,9 @@
 using System.Text.Json;
-using Fixa.Api.Dominio;
+using Fixa.Api.Modelos;
 using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Indicadores;
 
-/// <summary>Indicadores y mapa por categoría, distrito y periodo; el mapa público es anónimo (RN-07).</summary>
 public sealed class IndicadoresPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     [Fact]
@@ -41,9 +40,9 @@ public sealed class IndicadoresPruebas(EntornoPruebas entorno) : PruebaApi(entor
     }
 
     [Theory]
-    [InlineData("?desde=2026-02-01&hasta=2026-01-01")] // al revés
-    [InlineData("?desde=2024-01-01&hasta=2026-01-01")] // más de un año
-    [InlineData("?categoria=drenaje")]                 // fuera de las 3 categorías
+    [InlineData("?desde=2026-02-01&hasta=2026-01-01")]
+    [InlineData("?desde=2024-01-01&hasta=2026-01-01")]
+    [InlineData("?categoria=drenaje")]
     public async Task Filtros_invalidos_son_rechazados(string filtro)
     {
         var supervisor = await ComoAsync(Usuarios.SupervisorVialidad);

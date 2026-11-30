@@ -1,9 +1,8 @@
-using Fixa.Api.Dominio;
+using Fixa.Api.Modelos;
 using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Estados;
 
-/// <summary>Los casos abiertos con la fecha objetivo pasada se marcan solos como vencidos (RN-06).</summary>
 public sealed class VencimientosPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     private Task PasarFechaObjetivoAsync(long caso) =>

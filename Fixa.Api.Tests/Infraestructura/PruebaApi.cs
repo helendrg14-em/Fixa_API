@@ -1,18 +1,13 @@
 using System.Net.Http.Headers;
-using Fixa.Api.Dominio;
+using Fixa.Api.Modelos;
 
 namespace Fixa.Api.Tests.Infraestructura;
 
 public sealed record ReporteCreado(string Codigo, string Clave, long CasoId);
 
-/// <summary>
-/// Base de las pruebas: clientes HTTP (anónimo o con token) y pasos que se repiten, como
-/// registrar un reporte o llevar un caso hasta cierto estado usando la propia API.
-/// </summary>
 [Collection(ColeccionApi.Nombre)]
 public abstract class PruebaApi(EntornoPruebas entorno)
 {
-    // Punto dentro del distrito de prueba y otro fuera de cualquier distrito.
     protected const double Latitud = -17.7833, Longitud = -63.1821;
     protected const double LatitudFuera = -16.5000, LongitudFuera = -68.1500;
 
@@ -35,10 +30,6 @@ public abstract class PruebaApi(EntornoPruebas entorno)
         return cliente;
     }
 
-    /// <summary>
-    /// Formulario de reporte válido (bache con foto, o alumbrado con 2 luminarias); cada prueba
-    /// cambia lo que necesita.
-    /// </summary>
     protected static Dictionary<string, string> FormularioValido(string categoria = "bache", double latitud = Latitud, double longitud = Longitud)
     {
         var formulario = new Dictionary<string, string>
@@ -84,13 +75,8 @@ public abstract class PruebaApi(EntornoPruebas entorno)
     protected Task<string?> EstadoAsync(long casoId) =>
         entorno.EscalarAsync<string>("SELECT estado FROM casos WHERE id = $1", casoId);
 
-    /// <summary>
-    /// Registra un caso de vialidad y lo lleva por la API hasta el estado pedido, siguiendo el
-    /// camino normal de RN-03 (supervisor de vialidad y técnico de la cuadrilla A).
-    /// </summary>
     protected async Task<long> CasoEnAsync(EstadoCaso destino) => (await ReporteEnAsync(destino)).CasoId;
 
-    /// <summary>Igual que CasoEnAsync, pero devuelve también el código y la clave del vecino.</summary>
     protected async Task<ReporteCreado> ReporteEnAsync(EstadoCaso destino)
     {
         var reporte = await RegistrarReporteAsync();

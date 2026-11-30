@@ -1,9 +1,8 @@
-using Fixa.Api.Dominio;
+using Fixa.Api.Modelos;
 using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Cierre;
 
-/// <summary>El vecino pide revisar un cierre dentro de 15 días; si se acepta, el caso vuelve a Asignada (RN-03).</summary>
 public sealed class RevisionCierrePruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     private const string Solicitar = "/api/v1/publico/revisiones";

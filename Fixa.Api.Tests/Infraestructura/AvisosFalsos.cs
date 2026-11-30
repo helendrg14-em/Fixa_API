@@ -1,13 +1,9 @@
 using System.Collections.Concurrent;
-using Fixa.Api.Dominio;
-using Fixa.Api.Infraestructura.Notificaciones;
+using Fixa.Api.Modelos;
+using Fixa.Api.Servicios.Notificaciones;
 
 namespace Fixa.Api.Tests.Infraestructura;
 
-/// <summary>
-/// Reemplaza a Firebase y Mailgun en las pruebas: no envía nada, guarda lo que se "envió" y
-/// falla a propósito con los tokens que contienen "vencido", para probar el reintento.
-/// </summary>
 public sealed class AvisosFalsos : ICanalNotificacion
 {
     public ConcurrentQueue<(string Destino, Aviso Aviso)> Enviados { get; } = new();

@@ -21,6 +21,12 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
     [HttpPost("reportes")]
     [Consumes("multipart/form-data")]
     [EnableRateLimiting(Limites.Registro)]
+    [EndpointSummary("Registrar un reporte con fotos")]
+    [ProducesResponseType<ReporteRegistradoSalida>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ReporteRegistradoSalida>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Registrar([FromForm] SolicitudReporte solicitud, CancellationToken cancelacion)
     {
         var codigo = ValoresBd.TryDesdeBd<CodigoCategoria>(solicitud.Categoria, out var valor) ? valor.ABd() : null;
@@ -46,11 +52,22 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
 
     [HttpPost("seguimiento")]
     [EnableRateLimiting(Limites.Consulta)]
+    [EndpointSummary("Consultar el estado de un reporte")]
+    [ProducesResponseType<SeguimientoSalida>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<SeguimientoSalida>> Seguimiento(SolicitudSeguimiento solicitud, CancellationToken cancelacion) =>
         await new ConsultarSeguimiento(db).EjecutarAsync(solicitud.Codigo, solicitud.Clave, cancelacion);
 
     [HttpPost("revisiones")]
     [EnableRateLimiting(Limites.Consulta)]
+    [EndpointSummary("Pedir la revisión de un cierre")]
+    [ProducesResponseType<MensajeSalida>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> SolicitarRevision(SolicitudRevisionCierre solicitud, CancellationToken cancelacion)
     {
         await new SolicitarRevisionCierre(db, gestor, solicitud.Motivo.Trim())
@@ -60,6 +77,12 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
 
     [HttpPost("conformidad")]
     [EnableRateLimiting(Limites.Consulta)]
+    [EndpointSummary("Confirmar o no la solución")]
+    [ProducesResponseType<MensajeSalida>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Conformidad(SolicitudConformidad solicitud, CancellationToken cancelacion)
     {
         var conforme = solicitud.Conforme!.Value;
@@ -71,6 +94,11 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
 
     [HttpPatch("dispositivo")]
     [EnableRateLimiting(Limites.Consulta)]
+    [EndpointSummary("Guardar o quitar el celular de los avisos")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Dispositivo(SolicitudDispositivo solicitud, CancellationToken cancelacion)
     {
         await new ActualizarDispositivo(db, solicitud.TokenDispositivo).EjecutarAsync(solicitud.Codigo, solicitud.Clave, cancelacion);

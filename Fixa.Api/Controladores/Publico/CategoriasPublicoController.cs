@@ -15,6 +15,8 @@ namespace Fixa.Api.Controladores.Publico;
 public class CategoriasPublicoController(FixaDbContext db) : ControllerBase
 {
     [HttpGet]
+    [EndpointSummary("Listar las categorías")]
+    [ProducesResponseType<List<CategoriaSalida>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<List<CategoriaSalida>>> Listar() =>
         await db.Categorias.AsNoTracking()
             .Where(c => c.Activa)
@@ -23,6 +25,9 @@ public class CategoriasPublicoController(FixaDbContext db) : ControllerBase
             .ToListAsync();
 
     [HttpGet("{codigo}/tipos")]
+    [EndpointSummary("Listar los tipos de una categoría")]
+    [ProducesResponseType<List<TipoIncidenciaSalida>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public ActionResult<List<TipoIncidenciaSalida>> Tipos(string codigo)
     {
         if (!ValoresBd.TryDesdeBd<CodigoCategoria>(codigo, out var categoria))

@@ -22,6 +22,11 @@ public class CasosPublicoController(FixaDbContext db) : ControllerBase
 
     [HttpGet("cercanos")]
     [EnableRateLimiting(Limites.Consulta)]
+    [EndpointSummary("Buscar casos abiertos cercanos")]
+    [ProducesResponseType<List<CasoCercanoPublico>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<List<CasoCercanoPublico>>> Cercanos([FromQuery] FiltroCercanos filtro, CancellationToken cancelacion)
     {
         if (!ValoresBd.TryDesdeBd<CodigoCategoria>(filtro.Categoria, out var categoria))
@@ -66,6 +71,12 @@ public class CasosPublicoController(FixaDbContext db) : ControllerBase
 
     [HttpPost("{casoId:long}/apoyos")]
     [EnableRateLimiting(Limites.Registro)]
+    [EndpointSummary("Apoyar un caso cercano")]
+    [ProducesResponseType<ReporteRegistradoSalida>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ReporteRegistradoSalida>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Apoyar(long casoId, SolicitudApoyo solicitud, CancellationToken cancelacion)
     {
         var resultado = await new RegistroApoyo(db).RegistrarAsync(new DatosApoyo(

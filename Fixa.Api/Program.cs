@@ -43,7 +43,7 @@ builder.Services.AddAuthorizationBuilder()
 
 builder.Services.AddCors(cors => cors.AddDefaultPolicy(politica => politica
     .WithOrigins(builder.Configuration.GetSection("Cors:Origenes").Get<string[]>() ?? [])
-    .WithMethods("GET", "POST", "PATCH")
+    .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")
     .WithHeaders("Authorization", "Content-Type")));
 
 builder.Services.AddServiciosExternos();

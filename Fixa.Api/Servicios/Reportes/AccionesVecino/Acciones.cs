@@ -11,6 +11,7 @@ public sealed class ConsultarSeguimiento(FixaDbContext db) : AccionDelVecino<Seg
 {
     protected override async Task<SeguimientoSalida> RealizarAsync(long reporteId, CancellationToken cancelacion)
     {
+        var rechazada = EstadoCaso.Rechazada.ABd();
         var reporte = await Db.Reportes.AsNoTracking()
             .Where(registro => registro.Id == reporteId)
             .Select(registro => new
@@ -24,6 +25,11 @@ public sealed class ConsultarSeguimiento(FixaDbContext db) : AccionDelVecino<Seg
                 Categoria = registro.Caso.Categoria.Nombre,
                 Unidad = registro.Caso.Unidad != null ? registro.Caso.Unidad.Nombre : null,
                 UltimaActualizacion = registro.Caso.EventosHistorial.Max(evento => (DateTime?)evento.FechaHora),
+                MotivoRechazo = registro.Caso.Estado != rechazada ? null : registro.Caso.EventosHistorial
+                    .Where(evento => evento.EstadoNuevo == rechazada && evento.EstadoAnterior != rechazada)
+                    .OrderByDescending(evento => evento.Id)
+                    .Select(evento => evento.Motivo)
+                    .FirstOrDefault(),
                 Revision = registro.Caso.Reportes.SelectMany(otro => otro.SolicitudesRevision)
                     .OrderByDescending(solicitud => solicitud.Id)
                     .Select(solicitud => new RevisionSalida(solicitud.Estado, solicitud.Respuesta, solicitud.FechaResolucion))
@@ -44,7 +50,8 @@ public sealed class ConsultarSeguimiento(FixaDbContext db) : AccionDelVecino<Seg
             reporte.EsApoyo,
             reporte.Conformidad,
             revisionAbierta,
-            reporte.Revision);
+            reporte.Revision,
+            reporte.MotivoRechazo);
     }
 }
 

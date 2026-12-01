@@ -163,6 +163,8 @@ public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencim
             JOIN reportes otro ON otro.caso_id <> propio.caso_id
             JOIN casos candidato ON candidato.id = otro.caso_id
             WHERE propio.caso_id = {id}
+              AND propio.eliminado_en IS NULL
+              AND otro.eliminado_en IS NULL
               AND candidato.categoria_id = caso.categoria_id
               AND candidato.estado <> ALL({EstadoCasoReglas.FinalesBd})
               AND ST_DWithin(propio.ubicacion::geography, otro.ubicacion::geography, cat.radio_cercania_m)
@@ -216,6 +218,7 @@ public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencim
     }
 
     [HttpPost("intervenciones/{id:long}/validacion")]
+    [Authorize(Roles = Roles.Supervisor)]
     [EndpointSummary("Aprobar o rechazar el trabajo del técnico")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]

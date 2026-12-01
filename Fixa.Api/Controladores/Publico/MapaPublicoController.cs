@@ -13,7 +13,7 @@ namespace Fixa.Api.Controladores.Publico;
 public class MapaPublicoController(ConsultaIndicadores consulta) : ControllerBase
 {
     [HttpGet]
-    [EnableRateLimiting(Limites.Consulta)]
+    [EnableRateLimiting(Limites.Mapa)]
     public async Task<ActionResult<MapaSalida>> Mapa([FromQuery] FiltroIndicadores filtro, CancellationToken cancelacion) =>
         await consulta.MapaAsync(filtro, unidadId: null, publico: true, cancelacion);
 }

@@ -8,6 +8,7 @@ using Fixa.Api.Servicios.Indicadores;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,6 +17,8 @@ builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = 
 
 builder.Services.AddDbContextPool<FixaDbContext>(opciones => opciones
     .UseNpgsql(builder.Configuration.GetConnectionString("Fixa"), npgsql => npgsql.UseNetTopologySuite())
+    // Es lo buscado: lo que depende de un reporte o caso eliminado también se oculta.
+    .ConfigureWarnings(avisos => avisos.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning))
     .AddInterceptors(new ZonaHorariaBolivia()));
 
 ServicioAutenticacion.Instancia.Configurar(builder.Configuration["Jwt:Clave"]);

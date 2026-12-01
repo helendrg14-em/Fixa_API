@@ -97,6 +97,7 @@ public sealed class RegistroApoyo(FixaDbContext db)
                 JOIN casos caso ON caso.id = reporte.caso_id
                 JOIN categorias categoria ON categoria.id = caso.categoria_id
                 WHERE reporte.caso_id = {apoyo.CasoId}
+                  AND reporte.eliminado_en IS NULL
                   AND ST_DWithin(
                         reporte.ubicacion::geography,
                         ST_SetSRID(ST_MakePoint({apoyo.Longitud}, {apoyo.Latitud}), 4326)::geography,

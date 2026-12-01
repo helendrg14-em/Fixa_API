@@ -21,7 +21,7 @@ public class CasosPublicoController(FixaDbContext db) : ControllerBase
     private const int MaximoResultados = 10;
 
     [HttpGet("cercanos")]
-    [EnableRateLimiting(Limites.Consulta)]
+    [EnableRateLimiting(Limites.Mapa)]
     public async Task<ActionResult<List<CasoCercanoPublico>>> Cercanos([FromQuery] FiltroCercanos filtro, CancellationToken cancelacion)
     {
         if (!ValoresBd.TryDesdeBd<CodigoCategoria>(filtro.Categoria, out var categoria))
@@ -36,15 +36,16 @@ public class CasosPublicoController(FixaDbContext db) : ControllerBase
                    caso.estado AS "Estado",
                    caso.fecha_creacion AS "FechaCreacion",
                    (SELECT original.tipo_incidencia FROM reportes original
-                     WHERE original.caso_id = caso.id ORDER BY original.es_apoyo, original.id LIMIT 1) AS "TipoIncidencia",
+                     WHERE original.caso_id = caso.id AND original.eliminado_en IS NULL ORDER BY original.es_apoyo, original.id LIMIT 1) AS "TipoIncidencia",
                    MIN(ST_Distance(reporte.ubicacion::geography,
                                    ST_SetSRID(ST_MakePoint({longitud}, {latitud}), 4326)::geography)) AS "DistanciaMetros",
-                   (SELECT count(*) FROM reportes todos WHERE todos.caso_id = caso.id)::int AS "Reportes"
+                   (SELECT count(*) FROM reportes todos WHERE todos.caso_id = caso.id AND todos.eliminado_en IS NULL)::int AS "Reportes"
             FROM casos caso
             JOIN categorias categoria ON categoria.id = caso.categoria_id
             JOIN reportes reporte ON reporte.caso_id = caso.id
             WHERE categoria.codigo = {categoriaBd}
               AND categoria.activa
+              AND reporte.eliminado_en IS NULL
               AND caso.estado <> ALL({EstadoCasoReglas.FinalesBd})
               AND ST_DWithin(reporte.ubicacion::geography,
                              ST_SetSRID(ST_MakePoint({longitud}, {latitud}), 4326)::geography,
@@ -77,7 +78,7 @@ public class CasosPublicoController(FixaDbContext db) : ControllerBase
             solicitud.TokenDispositivo), cancelacion);
 
         return resultado.YaExistia
-            ? Ok(new ReporteRegistradoSalida(resultado.Codigo, null, null, "Este apoyo ya estaba registrado."))
+            ? Ok(new ReporteRegistradoSalida(resultado.Codigo, resultado.Clave, null, "Este apoyo ya estaba registrado."))
             : StatusCode(StatusCodes.Status201Created, new ReporteRegistradoSalida(resultado.Codigo, resultado.Clave, null, "Gracias por apoyar. Guarda tu código y tu clave para seguir el caso."));
     }
 }

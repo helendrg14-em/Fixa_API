@@ -95,6 +95,8 @@ public sealed class GestorCasos(
         {
             if (fecha < HoraBolivia.Hoy())
                 throw new ReglaNegocioException("La fecha prevista no puede ser anterior a hoy.");
+            if (caso.Prioridad is null)
+                throw new ReglaNegocioException("Confirma la prioridad antes de programar el trabajo.");
             if (!await db.Cuadrillas.AnyAsync(c => c.Id == cuadrillaId && c.UnidadId == caso.UnidadId, cancelacion))
                 throw new ReglaNegocioException("La cuadrilla no pertenece a la unidad del caso.");
 
@@ -181,6 +183,11 @@ public sealed class GestorCasos(
                 return Evento(caso, TipoEvento.Revision, "Revisión no aceptada; el caso sigue cerrado.", respuesta, EstadoCaso.Cerrada, EstadoCaso.Cerrada);
 
             caso.FechaCierre = null;
+            foreach (var reporte in await db.Reportes.Where(r => r.CasoId == caso.Id && r.Conformidad != null).ToListAsync(cancelacion))
+            {
+                reporte.Conformidad = null;
+                reporte.FechaConformidad = null;
+            }
             await foreach (var programacion in db.Programaciones.Where(p => p.CasoId == caso.Id && p.Vigente).AsAsyncEnumerable().WithCancellation(cancelacion))
                 programacion.Vigente = false;
             await RecalcularMetaAsync(caso, cancelacion);
@@ -273,6 +280,49 @@ public sealed class GestorCasos(
         });
     }
 
+    public async Task EliminarReporteAsync(long reporteId, long administradorId, string motivo, CancellationToken cancelacion)
+    {
+        var casoId = await db.Reportes.Where(r => r.Id == reporteId).Select(r => (long?)r.CasoId).FirstOrDefaultAsync(cancelacion)
+            ?? throw new NoEncontradoException("El reporte no existe o ya fue eliminado.");
+        List<string> fotos = [];
+
+        await EjecutarAsync(casoId, administradorId, SinRestriccion, cancelacion, async caso =>
+        {
+            var reportes = await db.Reportes.Include(r => r.FotosReporte).Where(r => r.CasoId == caso.Id).OrderBy(r => r.Id).ToListAsync(cancelacion);
+            var reporte = reportes.FirstOrDefault(r => r.Id == reporteId)
+                ?? throw new NoEncontradoException("El reporte no existe o ya fue eliminado.");
+            var restantes = reportes.Where(r => r.Id != reporteId).ToList();
+            var estado = Estado(caso);
+            if (restantes.Count == 0 && estado is (EstadoCaso.EnAtencion or EstadoCaso.PendienteValidacion or EstadoCaso.Cerrada))
+                throw new ReglaNegocioException("El caso ya tiene trabajo de la cuadrilla; su único reporte no se puede eliminar.");
+
+            reporte.EliminadoEn = HoraBolivia.Ahora();
+            reporte.CorreoContacto = null;
+            reporte.TokenDispositivo = null;
+            fotos = reporte.FotosReporte.Select(f => f.PublicId).ToList();
+            db.FotosReporte.RemoveRange(reporte.FotosReporte);
+
+            if (restantes.Count == 0)
+                caso.EliminadoEn = reporte.EliminadoEn;
+            else if (restantes.All(r => r.EsApoyo))
+                restantes[0].EsApoyo = false;
+
+            return Evento(caso, TipoEvento.Eliminacion, $"El administrador eliminó el reporte {reporte.Codigo}.", motivo, estado, estado);
+        });
+
+        foreach (var publicId in fotos)
+        {
+            try
+            {
+                await almacen.EliminarAsync(publicId, cancelacion);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                log.LogError(error, "No se pudo borrar la foto {PublicId} del reporte {ReporteId}", publicId, reporteId);
+            }
+        }
+    }
+
     private async Task EjecutarAsync(
         long casoId, long? usuarioId, Permiso permitido, CancellationToken cancelacion, Func<Caso, Task<EventoHistorial>> operacion)
     {
@@ -281,6 +331,7 @@ public sealed class GestorCasos(
         if (caso is null || !await permitido(caso.Id, cancelacion))
             throw new NoEncontradoException("El caso no existe o no te corresponde.");
 
+        var destinatarios = await db.Reportes.Where(r => r.CasoId == casoId).Select(r => r.Id).ToListAsync(cancelacion);
         var evento = await operacion(caso);
         evento.UsuarioId = usuarioId;
         await db.SaveChangesAsync(cancelacion);
@@ -290,7 +341,7 @@ public sealed class GestorCasos(
             return;
         try
         {
-            await avisos.NotificarAsync(evento, Estado(caso), cancelacion);
+            await avisos.NotificarAsync(evento, Estado(caso), destinatarios, cancelacion);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {

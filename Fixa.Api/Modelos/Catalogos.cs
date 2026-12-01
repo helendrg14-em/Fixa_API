@@ -6,7 +6,7 @@ public enum CanalOrigen { AppMovil, Web, Telefono, Presencial }
 
 public enum TipoUsuario { Administrador, Supervisor, Tecnico, Operador }
 
-public enum TipoEvento { Registro, CambioEstado, Priorizacion, Programacion, Derivacion, Validacion, Vinculacion, Intervencion, Reasignacion, Revision, Vencimiento, Apoyo, Conformidad }
+public enum TipoEvento { Registro, CambioEstado, Priorizacion, Programacion, Derivacion, Validacion, Vinculacion, Intervencion, Reasignacion, Revision, Vencimiento, Apoyo, Conformidad, Eliminacion }
 
 public enum TipoEvidencia { Fotografia, ActaTecnica }
 

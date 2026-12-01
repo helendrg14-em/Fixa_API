@@ -50,6 +50,8 @@ public partial class Reporte
 
     public int? NumeroLuminarias { get; set; }
 
+    public DateTime? EliminadoEn { get; set; }
+
     public virtual Caso Caso { get; set; } = null!;
 
     public virtual Distrito Distrito { get; set; } = null!;

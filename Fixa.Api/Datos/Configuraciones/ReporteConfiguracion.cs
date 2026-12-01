@@ -76,6 +76,12 @@ public sealed class ReporteConfiguracion : IEntityTypeConfiguration<Reporte>
             .HasColumnType("geometry(Point,4326)")
             .HasColumnName("ubicacion");
 
+        entity.Property(e => e.EliminadoEn)
+            .HasColumnType("timestamp(0) without time zone")
+            .HasColumnName("eliminado_en");
+
+        entity.HasQueryFilter(e => e.EliminadoEn == null);
+
         entity.HasOne(d => d.Caso).WithMany(p => p.Reportes)
             .HasForeignKey(d => d.CasoId)
             .OnDelete(DeleteBehavior.Restrict)

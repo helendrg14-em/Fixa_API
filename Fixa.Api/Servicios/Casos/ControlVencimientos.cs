@@ -12,6 +12,7 @@ public sealed class ControlVencimientos(FixaDbContext db)
             vencidos AS (
                 UPDATE casos SET vencido = true
                 WHERE NOT vencido
+                  AND eliminado_en IS NULL
                   AND fecha_objetivo IS NOT NULL
                   AND fecha_objetivo < (SELECT t FROM ahora)
                   AND estado <> ALL({EstadoCasoReglas.FinalesBd})

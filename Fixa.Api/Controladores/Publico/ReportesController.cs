@@ -40,7 +40,7 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
             .RegistrarAsync(cancelacion);
 
         return resultado.YaExistia
-            ? Ok(new ReporteRegistradoSalida(resultado.Codigo, null, null, "Este reporte ya estaba registrado."))
+            ? Ok(new ReporteRegistradoSalida(resultado.Codigo, resultado.Clave, null, "Este reporte ya estaba registrado."))
             : StatusCode(StatusCodes.Status201Created, new ReporteRegistradoSalida(resultado.Codigo, resultado.Clave, null, "Guarda tu código y tu clave para consultar el reporte."));
     }
 

@@ -27,6 +27,8 @@ public partial class Caso
 
     public DateTime? FechaCierre { get; set; }
 
+    public DateTime? EliminadoEn { get; set; }
+
     public virtual Categoria Categoria { get; set; } = null!;
 
     public virtual ICollection<Derivacion> Derivaciones { get; set; } = new List<Derivacion>();

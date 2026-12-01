@@ -88,7 +88,8 @@ public record SeguimientoSalida(
     bool EsApoyo,
     bool? Conformidad,
     DateTime? RevisionDisponibleHasta,
-    RevisionSalida? Revision);
+    RevisionSalida? Revision,
+    string? MotivoRechazo);
 
 public record RevisionSalida(string Estado, string? Respuesta, DateTime? FechaResolucion);
 

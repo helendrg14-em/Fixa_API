@@ -50,6 +50,46 @@ public sealed class NotificacionesPruebas(EntornoPruebas entorno) : PruebaApi(en
     }
 
     [Fact]
+    public async Task El_vecino_de_un_caso_duplicado_recibe_su_aviso()
+    {
+        var token = $"token-{Guid.NewGuid():N}";
+        var duplicado = await ReporteConTokenAsync(token);
+        await PasarARevisionAsync(duplicado.CasoId);
+        var principal = await CasoEnAsync(EstadoCaso.EnRevision);
+        var supervisor = await ComoAsync(Usuarios.SupervisorVialidad);
+
+        var respuesta = await supervisor.PostAsJsonAsync($"/api/v1/panel/casos/{duplicado.CasoId}/vinculacion", new { casoPrincipalId = principal });
+
+        Assert.Equal(HttpStatusCode.NoContent, respuesta.StatusCode);
+        Assert.Equal(2, Canal.Enviados.Count(e => e.Destino == token));
+        Assert.Contains(Canal.Enviados, e => e.Destino == token && e.Aviso.Mensaje.Contains("Duplicada"));
+    }
+
+    [Fact]
+    public async Task Si_un_canal_falla_el_aviso_queda_como_no_entregado()
+    {
+        var reporte = await ReporteConTokenAsync($"caido-{Guid.NewGuid():N}");
+
+        await PasarARevisionAsync(reporte.CasoId);
+
+        Assert.Equal("no_entregada", await Entorno.EscalarAsync<string>(
+            "SELECT n.estado_entrega FROM notificaciones n JOIN reportes r ON r.id = n.reporte_id WHERE r.codigo = $1", reporte.Codigo));
+    }
+
+    [Fact]
+    public async Task El_vecino_ve_el_motivo_del_rechazo()
+    {
+        var reporte = await RegistrarReporteAsync();
+        await PasarARevisionAsync(reporte.CasoId);
+        var supervisor = await ComoAsync(Usuarios.SupervisorVialidad);
+        await supervisor.PatchAsJsonAsync($"/api/v1/panel/casos/{reporte.CasoId}/estado", new { estado = "rechazada", motivo = "La foto no muestra un bache." });
+
+        var seguimiento = await Anonimo().PostAsJsonAsync("/api/v1/publico/seguimiento", new { codigo = reporte.Codigo, clave = reporte.Clave });
+
+        Assert.Contains("La foto no muestra un bache.", await seguimiento.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Hay_una_plantilla_inicial_por_cada_estado_del_caso()
     {
         var admin = await ComoAsync(Usuarios.Administrador);

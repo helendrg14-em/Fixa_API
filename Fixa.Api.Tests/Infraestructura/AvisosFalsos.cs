@@ -12,6 +12,8 @@ public sealed class AvisosFalsos : ICanalNotificacion
 
     public Task<bool> EnviarAsync(string destino, Aviso aviso, CancellationToken cancelacion)
     {
+        if (destino.Contains("caido", StringComparison.Ordinal))
+            throw new InvalidOperationException("Canal caído.");
         Enviados.Enqueue((destino, aviso));
         return Task.FromResult(!destino.Contains("vencido", StringComparison.Ordinal));
     }

@@ -25,12 +25,14 @@ public abstract class AccionDelVecino<TResultado>(FixaDbContext db)
     private async Task<long?> VerificarCodigoYClaveAsync(string codigo, string clave, CancellationToken cancelacion)
     {
         var codigoNormalizado = codigo.Trim().ToUpperInvariant();
-        var reporte = await db.Reportes.AsNoTracking()
+        var reporte = await db.Reportes.IgnoreQueryFilters().AsNoTracking()
             .Where(registro => registro.Codigo == codigoNormalizado)
-            .Select(registro => new { registro.Id, registro.ClaveHash })
+            .Select(registro => new { registro.Id, registro.ClaveHash, registro.EliminadoEn })
             .FirstOrDefaultAsync(cancelacion);
 
         var claveCorrecta = VerificadorClave.Verificar(clave.Trim().ToUpperInvariant(), reporte?.ClaveHash, VerificadorClave.CostoClaveVecino);
-        return claveCorrecta ? reporte!.Id : null;
+        if (!claveCorrecta)
+            return null;
+        return reporte!.EliminadoEn is null ? reporte.Id : throw new ReglaNegocioException(CodigoSeguimiento.ReporteEliminado);
     }
 }

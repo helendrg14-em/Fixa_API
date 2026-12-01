@@ -45,7 +45,7 @@ public sealed class AdministradorPruebas(EntornoPruebas entorno) : PruebaApi(ent
     }
 
     [Fact]
-    public async Task Administrador_puede_cerrar_el_caso_aprobando_la_evidencia()
+    public async Task Administrador_no_valida_ni_cierra_casos()
     {
         var caso = await CasoEnAsync(EstadoCaso.PendienteValidacion);
         var admin = await ComoAsync(Usuarios.Administrador);
@@ -53,8 +53,8 @@ public sealed class AdministradorPruebas(EntornoPruebas entorno) : PruebaApi(ent
 
         var respuesta = await admin.PostAsJsonAsync($"/api/v1/panel/casos/intervenciones/{intervencion}/validacion", new { aprobar = true });
 
-        Assert.Equal(HttpStatusCode.NoContent, respuesta.StatusCode);
-        Assert.Equal("cerrada", await EstadoAsync(caso));
+        Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
+        Assert.Equal("pendiente_validacion", await EstadoAsync(caso));
     }
 
     [Fact]

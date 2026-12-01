@@ -41,6 +41,12 @@ public sealed class CasoConfiguracion : IEntityTypeConfiguration<Caso>
         entity.Property(e => e.UnidadId).HasColumnName("unidad_id");
         entity.Property(e => e.Vencido).HasColumnName("vencido");
 
+        entity.Property(e => e.EliminadoEn)
+            .HasColumnType("timestamp(0) without time zone")
+            .HasColumnName("eliminado_en");
+
+        entity.HasQueryFilter(e => e.EliminadoEn == null);
+
         entity.HasOne(d => d.Categoria).WithMany(p => p.Casos)
             .HasForeignKey(d => d.CategoriaId)
             .OnDelete(DeleteBehavior.Restrict)

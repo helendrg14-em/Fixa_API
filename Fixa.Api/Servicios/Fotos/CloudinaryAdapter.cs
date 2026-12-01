@@ -34,4 +34,12 @@ public sealed class CloudinaryAdapter(IConfiguration configuracion) : IAlmacenFo
 
         return new FotoGuardada(resultado.SecureUrl.ToString(), resultado.PublicId);
     }
+
+    public async Task EliminarAsync(string publicId, CancellationToken cancelacion)
+    {
+        cancelacion.ThrowIfCancellationRequested();
+        var resultado = await cliente.Value.DestroyAsync(new DeletionParams(publicId) { Invalidate = true });
+        if (resultado.Result is not ("ok" or "not found"))
+            throw new InvalidOperationException($"Cloudinary no eliminó la foto: {resultado.Error?.Message ?? resultado.Result}");
+    }
 }

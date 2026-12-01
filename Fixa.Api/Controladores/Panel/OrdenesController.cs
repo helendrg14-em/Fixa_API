@@ -58,7 +58,7 @@ public class OrdenesController(FixaDbContext db, GestorCasos gestor) : Controlle
     }
 
     [HttpPost("{casoId:long}/intervenciones")]
-    [EnableRateLimiting(Limites.Registro)]
+    [EnableRateLimiting(Limites.Panel)]
     [RequestSizeLimit(10 * 1024 * 1024)]
     [EndpointSummary("Registrar el trabajo con su evidencia")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

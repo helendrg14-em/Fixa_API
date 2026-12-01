@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
@@ -16,7 +17,7 @@ namespace Fixa.Api.Controladores.Panel;
 [Route("api/v1/panel/reportes")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
-public class PanelReportesController(FixaDbContext db, IAlmacenFotos almacen) : ControllerBase
+public class PanelReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorCasos gestor) : ControllerBase
 {
     [HttpPost]
     [Consumes("multipart/form-data")]
@@ -48,10 +49,22 @@ public class PanelReportesController(FixaDbContext db, IAlmacenFotos almacen) : 
             .RegistrarAsync(cancelacion);
 
         if (resultado.YaExistia)
-            return Ok(new ReporteRegistradoSalida(resultado.Codigo, null, null, "Este reporte ya estaba registrado."));
+            return Ok(new ReporteRegistradoSalida(resultado.Codigo, resultado.Clave, null, "Este reporte ya estaba registrado."));
 
         var casoId = await db.Reportes.Where(r => r.Codigo == resultado.Codigo).Select(r => r.CasoId).FirstAsync(cancelacion);
         return CreatedAtAction(nameof(CasosController.Detalle), "Casos", new { id = casoId },
             new ReporteRegistradoSalida(resultado.Codigo, resultado.Clave, casoId, "Entrega al vecino el código y la clave."));
+    }
+
+    [HttpDelete("{id:long}")]
+    [EndpointSummary("Eliminar un reporte falso o inapropiado")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> Eliminar(long id, [FromQuery, Required, StringLength(500, MinimumLength = 5)] string motivo, CancellationToken cancelacion)
+    {
+        await gestor.EliminarReporteAsync(id, ServicioAutenticacion.Instancia.IdUsuario(User), motivo.Trim(), cancelacion);
+        return NoContent();
     }
 }

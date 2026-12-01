@@ -1,0 +1,396 @@
+using Fixa.Api.Datos;
+using Fixa.Api.Modelos;
+using Fixa.Api.Modelos.Entidades;
+using Fixa.Api.Servicios.Fotos;
+using Fixa.Api.Servicios.Notificaciones;
+using Microsoft.EntityFrameworkCore;
+
+namespace Fixa.Api.Servicios.Casos;
+
+public sealed class GestorCasos(
+    FixaDbContext db, PlazoAtencion plazos, IAlmacenFotos almacen, ServicioNotificaciones avisos, ILogger<GestorCasos> log)
+{
+    public const int DiasParaRevision = 15;
+
+    private static readonly EstadoCaso[] cambiosDirectos = [EstadoCaso.EnRevision, EstadoCaso.Rechazada];
+
+    private delegate Task<bool> Permiso(long casoId, CancellationToken cancelacion);
+
+    public Task CambiarEstadoAsync(long casoId, long supervisorId, EstadoCaso nuevo, string? motivo, CancellationToken cancelacion) =>
+        EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId), cancelacion, caso =>
+        {
+            if (!cambiosDirectos.Contains(nuevo))
+                throw new ReglaNegocioException("Ese estado se asigna con su propia operación (prioridad, programación, derivación, vinculación o validación).");
+            if (nuevo != EstadoCaso.EnRevision && string.IsNullOrWhiteSpace(motivo))
+                throw new ReglaNegocioException("Indica el motivo.");
+
+            return Task.FromResult(Transicion(caso, nuevo, TipoEvento.CambioEstado, $"Caso pasó a {nuevo.Texto()}.", motivo));
+        });
+
+    public Task ReclasificarAsync(long casoId, long supervisorId, CodigoCategoria codigo, string motivo, CancellationToken cancelacion) =>
+        EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId), cancelacion, async caso =>
+        {
+            var estado = Estado(caso);
+            if (estado is not (EstadoCaso.Recibida or EstadoCaso.EnRevision or EstadoCaso.Asignada))
+                throw new ReglaNegocioException("La categoría solo se corrige antes de programar el trabajo.");
+
+            var nueva = await db.Categorias.AsNoTracking().FirstOrDefaultAsync(c => c.Codigo == codigo.ABd() && c.Activa, cancelacion)
+                ?? throw new ReglaNegocioException("La categoría no existe.");
+            if (nueva.Id == caso.CategoriaId)
+                throw new ReglaNegocioException("El caso ya tiene esa categoría.");
+            var anterior = await db.Categorias.Where(c => c.Id == caso.CategoriaId).Select(c => c.Nombre).FirstAsync(cancelacion);
+
+            caso.CategoriaId = nueva.Id;
+            caso.UnidadId = nueva.UnidadId;
+            caso.Prioridad = null;
+            caso.JustificacionPrioridad = null;
+            caso.FechaObjetivo = null;
+            caso.Vencido = false;
+            return Evento(caso, TipoEvento.Reasignacion, $"Categoría corregida: {anterior} → {nueva.Nombre}; el caso pasa a su unidad.", motivo, estado, estado);
+        });
+
+    public Task ClasificarPrioridadAsync(long casoId, long supervisorId, Prioridad prioridad, string justificacion, CancellationToken cancelacion) =>
+        EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId), cancelacion, async caso =>
+        {
+            var estado = Estado(caso);
+            if (estado is not (EstadoCaso.EnRevision or EstadoCaso.Asignada or EstadoCaso.Programada))
+                throw new ReglaNegocioException("La prioridad se fija mientras el caso está en revisión, asignado o programado.");
+
+            caso.Prioridad = prioridad.ABd();
+            caso.JustificacionPrioridad = justificacion;
+            await RecalcularMetaAsync(caso, cancelacion);
+
+            var evento = Evento(caso, TipoEvento.Priorizacion, $"Prioridad {prioridad.ABd()}.", justificacion, estado, estado);
+            return estado == EstadoCaso.EnRevision
+                ? Transicion(caso, EstadoCaso.Asignada, TipoEvento.CambioEstado, "Caso asignado tras confirmar la prioridad.", null)
+                : evento;
+        });
+
+    public Task VincularAsync(long casoId, long supervisorId, long principalId, string? motivo, CancellationToken cancelacion) =>
+        EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId), cancelacion, async caso =>
+        {
+            if (principalId == caso.Id)
+                throw new ReglaNegocioException("Un caso no puede ser duplicado de sí mismo.");
+            var principal = await db.Casos.FromSql($"SELECT * FROM casos WHERE id = {principalId} FOR UPDATE").FirstOrDefaultAsync(cancelacion)
+                ?? throw new ReglaNegocioException("El caso principal no existe.");
+            if (principal.UnidadId != caso.UnidadId || principal.CategoriaId != caso.CategoriaId)
+                throw new ReglaNegocioException("El caso principal debe ser de la misma categoría y unidad.");
+            if (Estado(principal).EsFinal())
+                throw new ReglaNegocioException("El caso principal ya está cerrado, rechazado, derivado o duplicado.");
+
+            var reportes = await db.Reportes.Where(r => r.CasoId == caso.Id).ToListAsync(cancelacion);
+            foreach (var reporte in reportes)
+            {
+                reporte.CasoId = principal.Id;
+                reporte.EsApoyo = true;
+            }
+            var estadoPrincipal = Estado(principal);
+            Evento(principal, TipoEvento.Vinculacion, $"Se sumaron {reportes.Count} reporte(s) de apoyo del caso {caso.Id}.", motivo, estadoPrincipal, estadoPrincipal)
+                .UsuarioId = supervisorId;
+            return Transicion(caso, EstadoCaso.Duplicada, TipoEvento.Vinculacion, $"Duplicado del caso {principal.Id}.", motivo);
+        });
+
+    public Task ProgramarAsync(long casoId, long supervisorId, long cuadrillaId, DateOnly fecha, string? motivoReprogramacion, CancellationToken cancelacion) =>
+        EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId), cancelacion, async caso =>
+        {
+            if (fecha < HoraBolivia.Hoy())
+                throw new ReglaNegocioException("La fecha prevista no puede ser anterior a hoy.");
+            if (caso.Prioridad is null)
+                throw new ReglaNegocioException("Confirma la prioridad antes de programar el trabajo.");
+            if (!await db.Cuadrillas.AnyAsync(c => c.Id == cuadrillaId && c.UnidadId == caso.UnidadId, cancelacion))
+                throw new ReglaNegocioException("La cuadrilla no pertenece a la unidad del caso.");
+
+            var anterior = await db.Programaciones.FirstOrDefaultAsync(p => p.CasoId == caso.Id && p.Vigente, cancelacion);
+            if (anterior is not null)
+            {
+                if (string.IsNullOrWhiteSpace(motivoReprogramacion))
+                    throw new ReglaNegocioException("Indica el motivo de la reprogramación.");
+                anterior.Vigente = false;
+            }
+            db.Programaciones.Add(new Programacion
+            {
+                CasoId = caso.Id,
+                CuadrillaId = cuadrillaId,
+                FechaPrevista = fecha,
+                MotivoReprogramacion = anterior is null ? null : motivoReprogramacion,
+                Vigente = true,
+            });
+
+            return Transicion(caso, EstadoCaso.Programada, TipoEvento.Programacion, $"Trabajo programado para el {fecha:dd/MM/yyyy}.", motivoReprogramacion);
+        });
+
+    public Task DerivarAsync(long casoId, long supervisorId, long entidadId, string motivo, CancellationToken cancelacion) =>
+        EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId), cancelacion, async caso =>
+        {
+            var entidad = await db.EntidadesExternas.AsNoTracking().FirstOrDefaultAsync(e => e.Id == entidadId, cancelacion)
+                ?? throw new ReglaNegocioException("La entidad externa no existe.");
+
+            db.Derivaciones.Add(new Derivacion
+            {
+                CasoId = caso.Id,
+                EntidadId = entidad.Id,
+                ResponsableId = supervisorId,
+                Motivo = motivo,
+                EstadoSeguimiento = "en_seguimiento",
+            });
+            return Transicion(caso, EstadoCaso.Derivada, TipoEvento.Derivacion, $"Derivado a {entidad.Nombre}.", motivo);
+        });
+
+    public async Task ValidarIntervencionAsync(long intervencionId, long supervisorId, bool aprobar, string? observacion, CancellationToken cancelacion)
+    {
+        var casoId = await db.Intervenciones.Where(i => i.Id == intervencionId).Select(i => (long?)i.CasoId).FirstOrDefaultAsync(cancelacion)
+            ?? throw new NoEncontradoException();
+
+        await EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId), cancelacion, async caso =>
+        {
+            var intervencion = await db.Intervenciones.FirstAsync(i => i.Id == intervencionId, cancelacion);
+            if (intervencion.EstadoValidacion != EstadoResolucion.Pendiente.ABd())
+                throw new ReglaNegocioException("Esta intervención ya fue validada.");
+            if (!aprobar && string.IsNullOrWhiteSpace(observacion))
+                throw new ReglaNegocioException("Indica la observación para el técnico.");
+
+            intervencion.EstadoValidacion = (aprobar ? EstadoResolucion.Aprobada : EstadoResolucion.Rechazada).ABd();
+            intervencion.SupervisorId = supervisorId;
+            intervencion.ObservacionValidacion = observacion;
+
+            if (!aprobar)
+                return Transicion(caso, EstadoCaso.EnAtencion, TipoEvento.Validacion, "Evidencia rechazada.", observacion);
+
+            caso.FechaCierre = HoraBolivia.Ahora();
+            return Transicion(caso, EstadoCaso.Cerrada, TipoEvento.Validacion, "Evidencia aprobada y caso cerrado.", observacion);
+        });
+    }
+
+    public async Task ResolverRevisionAsync(long solicitudId, long supervisorId, bool aceptar, string? respuesta, CancellationToken cancelacion)
+    {
+        var casoId = await db.SolicitudesRevision.Where(s => s.Id == solicitudId).Select(s => (long?)s.Reporte.CasoId).FirstOrDefaultAsync(cancelacion)
+            ?? throw new NoEncontradoException();
+
+        await EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId), cancelacion, async caso =>
+        {
+            var solicitud = await db.SolicitudesRevision.FirstAsync(s => s.Id == solicitudId, cancelacion);
+            if (solicitud.Estado != EstadoResolucion.Pendiente.ABd())
+                throw new ReglaNegocioException("Esta solicitud ya fue respondida.");
+            if (!aceptar && string.IsNullOrWhiteSpace(respuesta))
+                throw new ReglaNegocioException("Explica al vecino por qué no se reabre el caso.");
+
+            solicitud.Estado = (aceptar ? EstadoResolucion.Aprobada : EstadoResolucion.Rechazada).ABd();
+            solicitud.SupervisorId = supervisorId;
+            solicitud.Respuesta = respuesta;
+            solicitud.FechaResolucion = HoraBolivia.Ahora();
+
+            if (!aceptar)
+                return Evento(caso, TipoEvento.Revision, "Revisión no aceptada; el caso sigue cerrado.", respuesta, EstadoCaso.Cerrada, EstadoCaso.Cerrada);
+
+            caso.FechaCierre = null;
+            foreach (var reporte in await db.Reportes.Where(r => r.CasoId == caso.Id && r.Conformidad != null).ToListAsync(cancelacion))
+            {
+                reporte.Conformidad = null;
+                reporte.FechaConformidad = null;
+            }
+            await foreach (var programacion in db.Programaciones.Where(p => p.CasoId == caso.Id && p.Vigente).AsAsyncEnumerable().WithCancellation(cancelacion))
+                programacion.Vigente = false;
+            await RecalcularMetaAsync(caso, cancelacion);
+            return Transicion(caso, EstadoCaso.Asignada, TipoEvento.Revision, "Revisión aceptada: el caso se reabre.", respuesta);
+        });
+    }
+
+    public Task IniciarAtencionAsync(long casoId, long tecnicoId, CancellationToken cancelacion) =>
+        EjecutarAsync(casoId, tecnicoId, DeSuCuadrilla(tecnicoId), cancelacion, caso =>
+            Task.FromResult(Transicion(caso, EstadoCaso.EnAtencion, TipoEvento.CambioEstado, "El técnico inició el trabajo.", null)));
+
+    public async Task RegistrarIntervencionAsync(
+        long casoId, long tecnicoId, string trabajo, TipoEvidencia tipo, string? descripcion, IReadOnlyCollection<IFormFile> fotos, CancellationToken cancelacion)
+    {
+        if (!await DeSuCuadrilla(tecnicoId)(casoId, cancelacion))
+            throw new NoEncontradoException("El caso no existe o no está asignado a tu cuadrilla.");
+        if (!await db.Casos.AnyAsync(c => c.Id == casoId && c.Estado == EstadoCaso.EnAtencion.ABd(), cancelacion))
+            throw new ReglaNegocioException("Primero inicia la atención del caso.");
+        if (tipo == TipoEvidencia.ActaTecnica && string.IsNullOrWhiteSpace(descripcion))
+            throw new ReglaNegocioException("Explica por qué se adjunta un acta técnica en lugar de una foto del trabajo.");
+        ValidadorFoto.Validar(fotos, obligatoria: true);
+
+        var guardadas = new List<FotoGuardada>();
+        foreach (var foto in fotos)
+        {
+            await using var contenido = foto.OpenReadStream();
+            guardadas.Add(await almacen.GuardarAsync(contenido, cancelacion));
+        }
+
+        await EjecutarAsync(casoId, tecnicoId, DeSuCuadrilla(tecnicoId), cancelacion, async caso =>
+        {
+            if (await db.Intervenciones.AnyAsync(i => i.CasoId == caso.Id && i.EstadoValidacion == EstadoResolucion.Pendiente.ABd(), cancelacion))
+                throw new ReglaNegocioException("Ya hay una intervención esperando la validación del supervisor.");
+
+            db.Intervenciones.Add(new Intervencion
+            {
+                CasoId = caso.Id,
+                TecnicoId = tecnicoId,
+                TrabajoRealizado = trabajo,
+                EstadoValidacion = EstadoResolucion.Pendiente.ABd(),
+                Evidencias = guardadas.Select(f => new Evidencia { Tipo = tipo.ABd(), Url = f.Url, Descripcion = descripcion }).ToList(),
+            });
+            return Transicion(caso, EstadoCaso.PendienteValidacion, TipoEvento.Intervencion, "Intervención registrada; espera la validación del supervisor.", null);
+        });
+    }
+
+    public async Task SolicitarRevisionAsync(long reporteId, string motivo, CancellationToken cancelacion)
+    {
+        var casoId = await db.Reportes.Where(r => r.Id == reporteId).Select(r => r.CasoId).FirstAsync(cancelacion);
+
+        await EjecutarAsync(casoId, usuarioId: null, SinRestriccion, cancelacion, async caso =>
+        {
+            if (Estado(caso) != EstadoCaso.Cerrada || caso.FechaCierre is null)
+                throw new ReglaNegocioException("Solo se puede pedir la revisión de un reporte cerrado.");
+            if (HoraBolivia.Ahora() > caso.FechaCierre.Value.AddDays(DiasParaRevision))
+                throw new ReglaNegocioException($"Pasaron más de {DiasParaRevision} días desde el cierre; ya no se puede pedir la revisión.");
+            if (await db.SolicitudesRevision.AnyAsync(s => s.Reporte.CasoId == caso.Id && s.Estado == EstadoResolucion.Pendiente.ABd(), cancelacion))
+                throw new ReglaNegocioException("Ya hay una solicitud de revisión pendiente para este caso.");
+
+            db.SolicitudesRevision.Add(new SolicitudRevision
+            {
+                ReporteId = reporteId,
+                Motivo = motivo,
+                Estado = EstadoResolucion.Pendiente.ABd(),
+                FechaSolicitud = HoraBolivia.Ahora(),
+            });
+            return Evento(caso, TipoEvento.Revision, "El vecino pidió revisar el cierre.", motivo, EstadoCaso.Cerrada, EstadoCaso.Cerrada);
+        });
+    }
+
+    public async Task RegistrarConformidadAsync(long reporteId, bool conforme, CancellationToken cancelacion)
+    {
+        var casoId = await db.Reportes.Where(r => r.Id == reporteId).Select(r => r.CasoId).FirstAsync(cancelacion);
+
+        await EjecutarAsync(casoId, usuarioId: null, SinRestriccion, cancelacion, async caso =>
+        {
+            if (Estado(caso) != EstadoCaso.Cerrada || caso.FechaCierre is null)
+                throw new ReglaNegocioException("Solo se puede confirmar la solución de un reporte cerrado.");
+            if (HoraBolivia.Ahora() > caso.FechaCierre.Value.AddDays(DiasParaRevision))
+                throw new ReglaNegocioException($"Pasaron más de {DiasParaRevision} días desde el cierre.");
+
+            var reporte = await db.Reportes.FirstAsync(r => r.Id == reporteId, cancelacion);
+            if (reporte.Conformidad is not null)
+                throw new ReglaNegocioException("Ya registraste tu respuesta para este reporte.");
+
+            reporte.Conformidad = conforme;
+            reporte.FechaConformidad = HoraBolivia.Ahora();
+            var respuesta = conforme ? "está conforme con la solución" : "no está conforme con la solución";
+            return Evento(caso, TipoEvento.Conformidad, $"El vecino del reporte {reporte.Codigo} {respuesta}.", null, EstadoCaso.Cerrada, EstadoCaso.Cerrada);
+        });
+    }
+
+    public async Task EliminarReporteAsync(long reporteId, long administradorId, string motivo, CancellationToken cancelacion)
+    {
+        var casoId = await db.Reportes.Where(r => r.Id == reporteId).Select(r => (long?)r.CasoId).FirstOrDefaultAsync(cancelacion)
+            ?? throw new NoEncontradoException("El reporte no existe o ya fue eliminado.");
+        List<string> fotos = [];
+
+        await EjecutarAsync(casoId, administradorId, SinRestriccion, cancelacion, async caso =>
+        {
+            var reportes = await db.Reportes.Include(r => r.FotosReporte).Where(r => r.CasoId == caso.Id).OrderBy(r => r.Id).ToListAsync(cancelacion);
+            var reporte = reportes.FirstOrDefault(r => r.Id == reporteId)
+                ?? throw new NoEncontradoException("El reporte no existe o ya fue eliminado.");
+            var restantes = reportes.Where(r => r.Id != reporteId).ToList();
+            var estado = Estado(caso);
+            if (restantes.Count == 0 && estado is (EstadoCaso.EnAtencion or EstadoCaso.PendienteValidacion or EstadoCaso.Cerrada))
+                throw new ReglaNegocioException("El caso ya tiene trabajo de la cuadrilla; su único reporte no se puede eliminar.");
+
+            reporte.EliminadoEn = HoraBolivia.Ahora();
+            reporte.CorreoContacto = null;
+            reporte.TokenDispositivo = null;
+            fotos = reporte.FotosReporte.Select(f => f.PublicId).ToList();
+            db.FotosReporte.RemoveRange(reporte.FotosReporte);
+
+            if (restantes.Count == 0)
+                caso.EliminadoEn = reporte.EliminadoEn;
+            else if (restantes.All(r => r.EsApoyo))
+                restantes[0].EsApoyo = false;
+
+            return Evento(caso, TipoEvento.Eliminacion, $"El administrador eliminó el reporte {reporte.Codigo}.", motivo, estado, estado);
+        });
+
+        foreach (var publicId in fotos)
+        {
+            try
+            {
+                await almacen.EliminarAsync(publicId, cancelacion);
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                log.LogError(error, "No se pudo borrar la foto {PublicId} del reporte {ReporteId}", publicId, reporteId);
+            }
+        }
+    }
+
+    private async Task EjecutarAsync(
+        long casoId, long? usuarioId, Permiso permitido, CancellationToken cancelacion, Func<Caso, Task<EventoHistorial>> operacion)
+    {
+        await using var transaccion = await db.Database.BeginTransactionAsync(cancelacion);
+        var caso = await db.Casos.FromSql($"SELECT * FROM casos WHERE id = {casoId} FOR UPDATE").FirstOrDefaultAsync(cancelacion);
+        if (caso is null || !await permitido(caso.Id, cancelacion))
+            throw new NoEncontradoException("El caso no existe o no te corresponde.");
+
+        var destinatarios = await db.Reportes.Where(r => r.CasoId == casoId).Select(r => r.Id).ToListAsync(cancelacion);
+        var evento = await operacion(caso);
+        evento.UsuarioId = usuarioId;
+        await db.SaveChangesAsync(cancelacion);
+        await transaccion.CommitAsync(cancelacion);
+
+        if (evento.EstadoNuevo == evento.EstadoAnterior)
+            return;
+        try
+        {
+            await avisos.NotificarAsync(evento, Estado(caso), destinatarios, cancelacion);
+        }
+        catch (Exception error) when (error is not OperationCanceledException)
+        {
+            log.LogError(error, "No se pudo notificar el cambio del caso {CasoId}", caso.Id);
+        }
+    }
+
+    private Permiso DeSuUnidad(long usuarioId) => (casoId, cancelacion) =>
+        db.Casos.AnyAsync(c => c.Id == casoId && db.Usuarios.Any(u => u.Id == usuarioId && u.Activo
+            && (u.Rol == Roles.Administrador || (u.UnidadId != null && u.UnidadId == c.UnidadId))), cancelacion);
+
+    private Permiso DeSuCuadrilla(long tecnicoId) => (casoId, cancelacion) =>
+        db.Programaciones.AnyAsync(p => p.CasoId == casoId && p.Vigente
+            && db.Usuarios.Any(u => u.Id == tecnicoId && u.CuadrillaId != null && u.CuadrillaId == p.CuadrillaId), cancelacion);
+
+    private static readonly Permiso SinRestriccion = (_, _) => Task.FromResult(true);
+
+    private async Task RecalcularMetaAsync(Caso caso, CancellationToken cancelacion)
+    {
+        caso.FechaObjetivo = caso.Prioridad is null
+            ? null
+            : await plazos.FechaObjetivoAsync(caso.CategoriaId, ValoresBd.DesdeBd<Prioridad>(caso.Prioridad), cancelacion);
+        caso.Vencido = false;
+    }
+
+    private EventoHistorial Transicion(Caso caso, EstadoCaso nuevo, TipoEvento tipo, string detalle, string? motivo)
+    {
+        var actual = Estado(caso);
+        if (!actual.PuedePasarA(nuevo))
+            throw new ReglaNegocioException($"Un caso {actual.Texto()} no puede pasar a {nuevo.Texto()}.");
+
+        caso.Estado = nuevo.ABd();
+        return Evento(caso, tipo, detalle, motivo, actual, nuevo);
+    }
+
+    private EventoHistorial Evento(Caso caso, TipoEvento tipo, string detalle, string? motivo, EstadoCaso anterior, EstadoCaso nuevo)
+    {
+        var evento = new EventoHistorial
+        {
+            CasoId = caso.Id,
+            Tipo = tipo.ABd(),
+            EstadoAnterior = anterior.ABd(),
+            EstadoNuevo = nuevo.ABd(),
+            Detalle = detalle,
+            Motivo = motivo,
+        };
+        db.EventosHistorial.Add(evento);
+        return evento;
+    }
+
+    private static EstadoCaso Estado(Caso caso) => ValoresBd.DesdeBd<EstadoCaso>(caso.Estado);
+}

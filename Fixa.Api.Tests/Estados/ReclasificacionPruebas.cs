@@ -1,9 +1,8 @@
-using Fixa.Api.Dominio;
+using Fixa.Api.Modelos;
 using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Estados;
 
-/// <summary>Corregir la categoría con motivo: el caso pasa a la unidad de la nueva categoría (RF-04).</summary>
 public sealed class ReclasificacionPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     private static string Ruta(long caso) => $"/api/v1/panel/casos/{caso}/categoria";
@@ -35,6 +34,24 @@ public sealed class ReclasificacionPruebas(EntornoPruebas entorno) : PruebaApi(e
 
         Assert.Null(await Entorno.EscalarAsync<string>("SELECT prioridad FROM casos WHERE id = $1", caso));
         Assert.Null(await Entorno.EscalarAsync<DateTime?>("SELECT fecha_objetivo FROM casos WHERE id = $1", caso));
+    }
+
+    [Fact]
+    public async Task Tras_corregir_la_categoria_no_se_programa_sin_confirmar_otra_vez_la_prioridad()
+    {
+        var caso = await CasoEnAsync(EstadoCaso.Asignada);
+        var vialidad = await ComoAsync(Usuarios.SupervisorVialidad);
+        var alumbrado = await ComoAsync(Usuarios.SupervisorAlumbrado);
+        await vialidad.PatchAsJsonAsync(Ruta(caso), new { categoria = "alumbrado", motivo = "Es una luminaria apagada, no un bache." });
+        var cuadrilla = await Entorno.EscalarAsync<long>("SELECT id FROM cuadrillas WHERE unidad_id = 2 LIMIT 1");
+
+        Task<HttpResponseMessage> Programar() => alumbrado.PostAsJsonAsync($"/api/v1/panel/casos/{caso}/programaciones", new { cuadrillaId = cuadrilla, fecha = HoraBolivia.Hoy() });
+        var sinPrioridad = await Programar();
+        await alumbrado.PatchAsJsonAsync($"/api/v1/panel/casos/{caso}/prioridad", new { prioridad = "alta", justificacion = "Avenida sin luz de noche." });
+        var conPrioridad = await Programar();
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, sinPrioridad.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, conPrioridad.StatusCode);
     }
 
     [Fact]

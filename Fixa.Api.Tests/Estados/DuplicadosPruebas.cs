@@ -1,12 +1,10 @@
-using Fixa.Api.Dominio;
+using Fixa.Api.Modelos;
 using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Estados;
 
-/// <summary>Vincular duplicados: los reportes pasan al caso principal como apoyo.</summary>
 public sealed class DuplicadosPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
-    // Punto dentro del distrito, a más de 1 km del punto de prueba.
     private const double LatitudLejos = -17.7700, LongitudLejos = -63.1700;
 
     private static string Vinculacion(long caso) => $"/api/v1/panel/casos/{caso}/vinculacion";
@@ -26,7 +24,6 @@ public sealed class DuplicadosPruebas(EntornoPruebas entorno) : PruebaApi(entorn
         Assert.True(await Entorno.EscalarAsync<bool>("SELECT es_apoyo FROM reportes WHERE codigo = $1", duplicado.Codigo));
         Assert.Equal(1L, await Entorno.EscalarAsync<long>("SELECT count(*) FROM eventos_historial WHERE caso_id = $1 AND tipo = 'vinculacion'", principal));
 
-        // El vecino del duplicado conserva su código y ve el avance del caso principal.
         var seguimiento = await Anonimo().PostAsJsonAsync("/api/v1/publico/seguimiento", new { codigo = duplicado.Codigo, clave = duplicado.Clave });
         Assert.Contains("Asignada", await seguimiento.Content.ReadAsStringAsync());
     }

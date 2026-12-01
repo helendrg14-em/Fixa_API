@@ -1,9 +1,8 @@
-using Fixa.Api.Dominio;
+using Fixa.Api.Modelos;
 using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Cierre;
 
-/// <summary>El vecino pide revisar un cierre dentro de 15 días; si se acepta, el caso vuelve a Asignada (RN-03).</summary>
 public sealed class RevisionCierrePruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     private const string Solicitar = "/api/v1/publico/revisiones";
@@ -45,6 +44,21 @@ public sealed class RevisionCierrePruebas(EntornoPruebas entorno) : PruebaApi(en
 
         var seguimiento = await Anonimo().PostAsJsonAsync("/api/v1/publico/seguimiento", new { codigo = reporte.Codigo, clave = reporte.Clave });
         Assert.Contains("\"estado\":\"aprobada\"", await seguimiento.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Al_reabrir_el_vecino_puede_volver_a_dar_su_conformidad()
+    {
+        var reporte = await ReporteCerradoAsync();
+        var supervisor = await ComoAsync(Usuarios.SupervisorVialidad);
+        await Anonimo().PostAsJsonAsync("/api/v1/publico/conformidad", new { codigo = reporte.Codigo, clave = reporte.Clave, conforme = false });
+        Assert.False(await Entorno.EscalarAsync<bool>("SELECT conformidad FROM reportes WHERE codigo = $1", reporte.Codigo));
+        await PedirAsync(reporte);
+
+        await supervisor.PostAsJsonAsync($"/api/v1/panel/casos/revisiones/{await SolicitudAsync(reporte)}", new { aceptar = true });
+
+        Assert.Equal(1L, await Entorno.EscalarAsync<long>("SELECT count(*) FROM reportes WHERE codigo = $1 AND conformidad IS NULL AND fecha_conformidad IS NULL", reporte.Codigo));
+        Assert.Equal(1L, await Entorno.EscalarAsync<long>("SELECT count(*) FROM eventos_historial WHERE caso_id = $1 AND tipo = 'conformidad'", reporte.CasoId));
     }
 
     [Fact]

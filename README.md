@@ -11,15 +11,16 @@ tablas del sistema y esta API crea las suyas con migraciones de Entity Framework
 
 ```
 Fixa.Api/
-├── Dominio/           entidades (una por tabla), enumeraciones y reglas del negocio
-├── Dtos/              objetos de entrada (Solicitud…, Filtro…) y de salida de cada módulo
-├── Infraestructura/
-│   ├── Datos/         FixaDbContext y las migraciones de EF Core (Migraciones/)
-│   ├── Fotos/         adaptador de Cloudinary
-│   ├── Notificaciones/ adaptadores de Firebase y Mailgun y el servicio que avisa al vecino
-│   └── Seguridad/     cabeceras, límites por IP, errores y validación en español
-├── Modulos/           un controlador por recurso: Auth, Casos, Cuadrillas, Indicadores,
-│                      Intervenciones, Notificaciones y Reportes
+├── Controladores/
+│   ├── Publico/       lo que usa la app del vecino, sin cuenta
+│   └── Panel/         lo que usa la web de los funcionarios, con token y rol
+├── Dtos/              objetos de entrada y de salida de cada módulo
+├── Servicios/         reglas del negocio: Auth, Casos, Reportes, Indicadores, Notificaciones y Fotos
+├── Modelos/           entidades (una por tabla), estados, roles y errores
+├── Datos/             FixaDbContext
+│   ├── Configuraciones/  una clase por tabla: claves, largos y relaciones
+│   └── Migraciones/      migraciones de EF Core
+├── Seguridad/         cabeceras, límites por IP, errores y validación en español
 └── Program.cs         inyección de dependencias y configuración
 ```
 
@@ -29,14 +30,14 @@ Ningún endpoint devuelve entidades ni objetos anónimos: todo entra y sale como
 
 | Patrón | Tipo | Archivo | Para qué |
 |---|---|---|---|
-| Factory Method | Creacional | `Modulos/Reportes/Categorias/CreadorCategoria.cs` y subclases | Reglas y tipos de cada categoría (bache, alumbrado, residuos) |
-| Singleton | Creacional | `Modulos/Auth/ServicioAutenticacion.cs` | Único punto de las reglas de acceso y del token JWT |
-| Builder | Creacional | `Modulos/Reportes/ReporteBuilder.cs` | Armar y guardar un reporte paso a paso, en una sola transacción |
-| Adapter | Estructural | `Infraestructura/Fotos/CloudinaryAdapter.cs`, `Infraestructura/Notificaciones/FirebaseAdapter.cs`, `MailgunAdapter.cs` | Servicios externos detrás de interfaces propias (`IAlmacenFotos`, `ICanalNotificacion`) |
-| Facade | Estructural | `Modulos/Casos/GestorCasos.cs` | Una sola puerta para gestionar casos: estados (RN-03), historial, plazos y avisos |
-| Strategy | Comportamiento | `Modulos/Casos/PlazoAtencion.cs` (contexto) y `Modulos/Casos/Plazos/` | Calcular la fecha objetivo en horas corridas o en días hábiles según la meta (RN-06) |
-| Chain of Responsibility | Comportamiento | `Modulos/Reportes/Validacion/` | Validar el reporte eslabón por eslabón; el apoyo arma una cadena más corta con los mismos eslabones |
-| Template Method | Comportamiento | `Modulos/Reportes/AccionesVecino/AccionDelVecino.cs` y `Acciones.cs` | Toda acción con código y clave verifica primero el acceso y luego hace lo suyo (seguimiento, revisión, conformidad, token) |
+| Factory Method | Creacional | `Servicios/Reportes/Categorias/CreadorCategoria.cs` y subclases | Reglas y tipos de cada categoría (bache, alumbrado, residuos) |
+| Singleton | Creacional | `Servicios/Auth/ServicioAutenticacion.cs` | Único punto de las reglas de acceso y del token JWT |
+| Builder | Creacional | `Servicios/Reportes/ReporteBuilder.cs` | Armar y guardar un reporte paso a paso, en una sola transacción |
+| Adapter | Estructural | `Servicios/Fotos/CloudinaryAdapter.cs`, `Servicios/Notificaciones/FirebaseAdapter.cs`, `MailgunAdapter.cs` | Servicios externos detrás de interfaces propias (`IAlmacenFotos`, `ICanalNotificacion`) |
+| Facade | Estructural | `Servicios/Casos/GestorCasos.cs` | Una sola puerta para gestionar casos: estados (RN-03), historial, plazos y avisos |
+| Strategy | Comportamiento | `Servicios/Casos/PlazoAtencion.cs` (contexto) y `Servicios/Casos/Plazos/` | Calcular la fecha objetivo en horas corridas o en días hábiles según la meta (RN-06) |
+| Chain of Responsibility | Comportamiento | `Servicios/Reportes/Validacion/` | Validar el reporte eslabón por eslabón; el apoyo arma una cadena más corta con los mismos eslabones |
+| Template Method | Comportamiento | `Servicios/Reportes/AccionesVecino/AccionDelVecino.cs` y `Acciones.cs` | Toda acción con código y clave verifica primero el acceso y luego hace lo suyo (seguimiento, revisión, conformidad, token) |
 
 ## Endpoints
 
@@ -46,32 +47,33 @@ Ningún endpoint devuelve entidades ni objetos anónimos: todo entra y sale como
 | GET | `/api/v1/publico/categorias` | Público |
 | GET | `/api/v1/publico/categorias/{codigo}/tipos` | Público |
 | POST | `/api/v1/publico/reportes` (multipart, con fotos) | Público, máx. 10 por IP cada 10 min |
-| POST | `/api/v1/publico/seguimiento` | Público, máx. 10 por IP por minuto |
-| POST | `/api/v1/publico/revisiones` (pedir revisión de un cierre, hasta 15 días) | Público con código y clave, máx. 10 por IP por minuto |
-| GET | `/api/v1/publico/mapa` (GeoJSON anónimo, ubicación aproximada) | Público, máx. 10 por IP por minuto |
-| POST | `/api/v1/publico/conformidad` (el vecino confirma o no la solución, hasta 15 días) | Público con código y clave, máx. 10 por IP por minuto |
-| PATCH | `/api/v1/publico/dispositivo` (guardar o quitar el token del celular para los avisos push) | Público con código y clave, máx. 10 por IP por minuto |
-| GET | `/api/v1/publico/casos/cercanos?categoria=&latitud=&longitud=` (casos abiertos en el radio de la categoría, sin datos personales) | Público, máx. 10 por IP por minuto |
+| POST | `/api/v1/publico/seguimiento` | Público, máx. 30 por IP por minuto |
+| POST | `/api/v1/publico/revisiones` (pedir revisión de un cierre, hasta 15 días) | Público con código y clave, máx. 30 por IP por minuto |
+| GET | `/api/v1/publico/mapa` (GeoJSON anónimo, ubicación aproximada) | Público, máx. 60 por IP por minuto |
+| POST | `/api/v1/publico/conformidad` (el vecino confirma o no la solución, hasta 15 días) | Público con código y clave, máx. 30 por IP por minuto |
+| PATCH | `/api/v1/publico/dispositivo` (guardar o quitar el token del celular para los avisos push) | Público con código y clave, máx. 30 por IP por minuto |
+| GET | `/api/v1/publico/casos/cercanos?categoria=&latitud=&longitud=` (casos abiertos en el radio de la categoría, sin datos personales) | Público, máx. 60 por IP por minuto |
 | POST | `/api/v1/publico/casos/{casoId}/apoyos` (apoyar un caso cercano, sin foto; recibe su propio código y clave) | Público, solo dentro del radio del caso, máx. 10 por IP cada 10 min |
 | POST | `/api/v1/panel/auth/login` | Público, máx. 5 por IP por minuto |
 | GET | `/api/v1/panel/auth/yo` | Funcionario con token |
 | GET | `/api/v1/panel/casos` y `/api/v1/panel/casos/{id}` | Supervisor (su unidad) y administrador (todas) |
 | PATCH | `/api/v1/panel/casos/{id}/estado` y `/prioridad` | Supervisor (su unidad) y administrador (todas) |
 | POST | `/api/v1/panel/casos/{id}/programaciones` y `/derivaciones` | Supervisor (su unidad) y administrador (todas) |
-| POST | `/api/v1/panel/casos/intervenciones/{id}/validacion` | Supervisor (su unidad) y administrador (todas) |
+| POST | `/api/v1/panel/casos/intervenciones/{id}/validacion` | Solo supervisor (su unidad): RN-04 y RNF03 |
 | PATCH | `/api/v1/panel/casos/{id}/categoria` (corregir categoría; el caso pasa a su unidad) | Supervisor (su unidad) y administrador (todas) |
 | GET | `/api/v1/panel/casos/{id}/cercanos` (posibles duplicados) | Supervisor (su unidad) y administrador (todas) |
 | POST | `/api/v1/panel/casos/{id}/vinculacion` (marcar duplicado de un caso principal) | Supervisor (su unidad) y administrador (todas) |
 | GET | `/api/v1/panel/casos/revisiones` y POST `/api/v1/panel/casos/revisiones/{id}` | Supervisor (su unidad) y administrador (todas) |
 | GET | `/api/v1/panel/indicadores` y `/api/v1/panel/mapa` (`?desde=&hasta=&distritoId=&categoria=`) | Supervisor (su unidad) y administrador (todas) |
 | POST | `/api/v1/panel/reportes` (multipart; registro por teléfono o en ventanilla, `canal` telefono o presencial, foto o `motivoSinFoto`; responde 201 con `Location` del caso) | Administrador |
+| DELETE | `/api/v1/panel/reportes/{id}?motivo=` (oculta un reporte falso, borra su foto y datos de contacto; queda en el historial) | Administrador |
 | GET | `/api/v1/panel/cuadrillas`, `/api/v1/panel/cuadrillas/{id}` y `/api/v1/panel/cuadrillas/{id}/tecnicos` | Supervisor (su unidad) y administrador (todas) |
 | POST | `/api/v1/panel/cuadrillas` (201 con `Location`; el administrador indica `unidadId`) | Supervisor (su unidad) y administrador (todas) |
 | PUT | `/api/v1/panel/cuadrillas/{id}` (nombre y turno: `Mañana` o `Tarde`) | Supervisor (su unidad) y administrador (todas) |
 | DELETE | `/api/v1/panel/cuadrillas/{id}` (solo sin técnicos ni programaciones) | Supervisor (su unidad) y administrador (todas) |
 | GET | `/api/v1/panel/ordenes` | Técnico (casos programados para su cuadrilla) |
 | POST | `/api/v1/panel/ordenes/{casoId}/inicio` | Técnico |
-| POST | `/api/v1/panel/ordenes/{casoId}/intervenciones` (multipart, con evidencia) | Técnico, máx. 10 por IP cada 10 min |
+| POST | `/api/v1/panel/ordenes/{casoId}/intervenciones` (multipart, con evidencia) | Técnico, máx. 10 por técnico cada 10 min |
 | GET | `/api/v1/panel/plantillas-notificacion` y `/{id}` (texto del aviso de cada estado del caso) | Administrador |
 | POST | `/api/v1/panel/plantillas-notificacion` (201 con `Location`; un estado tiene una sola plantilla) | Administrador |
 | PUT | `/api/v1/panel/plantillas-notificacion/{id}` (`activa: false` deja de avisar ese estado) | Administrador |
@@ -107,7 +109,7 @@ indicadores también lo revisan antes de mostrar datos.
 | Tablas | Las crea | Dónde |
 |---|---|---|
 | Las del sistema (`usuarios`, `casos`, `reportes`, `notificaciones`…) | Laravel | Migraciones de [FIXA_back](https://github.com/helendrg14-em/FIXA_back) |
-| `plantillas_notificacion` (textos de los avisos, con un registro inicial por estado) | Esta API | `Infraestructura/Datos/Migraciones` (EF Core) |
+| `plantillas_notificacion` (textos de los avisos, con un registro inicial por estado) | Esta API | `Datos/Migraciones` (EF Core) |
 
 - La primera migración de EF Core, `EsquemaDeLaravel`, solo registra el modelo de las tablas de
   Laravel: no crea nada. Las siguientes crean las tablas propias de la API.
@@ -119,7 +121,7 @@ indicadores también lo revisan antes de mostrar datos.
 
 Para cambiar una tabla de Laravel: primero la migración en Laravel, después el modelo de EF Core
 y se regenera `Fixa.Api.Tests/Datos/schema.sql` (ver "Pruebas automáticas y CI"). Para una tabla
-de la API: el modelo y luego `dotnet ef migrations add NombreDelCambio --output-dir Infraestructura/Datos/Migraciones`.
+de la API: el modelo y luego `dotnet ef migrations add NombreDelCambio --output-dir Datos/Migraciones`.
 
 **Al desplegar**, primero las migraciones de Laravel contra Supabase (`php artisan migrate --force`)
 y después esta API.

@@ -2,15 +2,14 @@ using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Registro;
 
-/// <summary>Registro de reportes y consulta de seguimiento del ciudadano (RF-01, RF-02, RF-07, RN-02, RN-07).</summary>
 public sealed class RegistroReportesPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     [Fact]
     public async Task Las_fechas_se_guardan_en_hora_de_Bolivia_aunque_el_servidor_este_en_UTC()
     {
-        var antes = Fixa.Api.Dominio.HoraBolivia.Ahora().AddMinutes(-2);
+        var antes = Fixa.Api.Modelos.HoraBolivia.Ahora().AddMinutes(-2);
         var reporte = await RegistrarReporteAsync();
-        var despues = Fixa.Api.Dominio.HoraBolivia.Ahora().AddMinutes(2);
+        var despues = Fixa.Api.Modelos.HoraBolivia.Ahora().AddMinutes(2);
 
         var creacion = await Entorno.EscalarAsync<DateTime>("SELECT fecha_creacion FROM casos WHERE id = $1", reporte.CasoId);
         var evento = await Entorno.EscalarAsync<DateTime>("SELECT fecha_hora FROM eventos_historial WHERE caso_id = $1", reporte.CasoId);
@@ -44,6 +43,34 @@ public sealed class RegistroReportesPruebas(EntornoPruebas entorno) : PruebaApi(
     }
 
     [Fact]
+    public async Task El_reintento_entrega_una_clave_que_sirve_para_el_seguimiento()
+    {
+        var formulario = FormularioValido();
+        await EnviarReporteAsync(formulario, FotoJpg);
+
+        var reintento = (await (await EnviarReporteAsync(formulario, FotoJpg)).Content.ReadFromJsonAsync<Entregado>())!;
+
+        var seguimiento = await Anonimo().PostAsJsonAsync("/api/v1/publico/seguimiento", new { codigo = reintento.Codigo, clave = reintento.Clave });
+        Assert.Equal(HttpStatusCode.OK, seguimiento.StatusCode);
+    }
+
+    [Fact]
+    public async Task El_reintento_no_entrega_clave_si_paso_un_dia_o_la_idempotencia_es_corta()
+    {
+        var antiguo = FormularioValido();
+        await EnviarReporteAsync(antiguo, FotoJpg);
+        await Entorno.EjecutarAsync("UPDATE reportes SET fecha_registro = fecha_registro - interval '2 days' WHERE clave_idempotencia = $1", antiguo["claveIdempotencia"]);
+        var corto = FormularioValido();
+        corto["claveIdempotencia"] = Guid.NewGuid().ToString("N")[..12];
+        await EnviarReporteAsync(corto, FotoJpg);
+
+        foreach (var formulario in new[] { antiguo, corto })
+            Assert.Null((await (await EnviarReporteAsync(formulario, FotoJpg)).Content.ReadFromJsonAsync<Entregado>())!.Clave);
+    }
+
+    private sealed record Entregado(string Codigo, string? Clave);
+
+    [Fact]
     public async Task Reporte_sin_foto_es_rechazado()
     {
         var respuesta = await EnviarReporteAsync(FormularioValido());
@@ -72,7 +99,7 @@ public sealed class RegistroReportesPruebas(EntornoPruebas entorno) : PruebaApi(
     }
 
     [Theory]
-    [InlineData("drenaje")] // fuera del alcance (RN-01)
+    [InlineData("drenaje")]
     [InlineData("seguridad")]
     public async Task Solo_se_aceptan_las_tres_categorias(string categoria)
     {

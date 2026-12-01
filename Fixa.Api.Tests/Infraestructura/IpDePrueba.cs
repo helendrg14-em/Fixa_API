@@ -4,11 +4,6 @@ using Microsoft.AspNetCore.Hosting;
 
 namespace Fixa.Api.Tests.Infraestructura;
 
-/// <summary>
-/// El servidor de pruebas no tiene IP de cliente, así que todas las peticiones caerían en el
-/// mismo límite de peticiones. Cada petición recibe una IP al azar, salvo que la prueba fije
-/// una con la cabecera X-Ip-Prueba (así se prueba el propio límite).
-/// </summary>
 public sealed class IpDePrueba : IStartupFilter
 {
     public const string Cabecera = "X-Ip-Prueba";

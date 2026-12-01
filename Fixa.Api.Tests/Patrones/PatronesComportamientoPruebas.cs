@@ -1,11 +1,10 @@
-using Fixa.Api.Dominio;
-using Fixa.Api.Modulos.Casos.Plazos;
-using Fixa.Api.Modulos.Reportes.Categorias;
-using Fixa.Api.Modulos.Reportes.Validacion;
+using Fixa.Api.Modelos;
+using Fixa.Api.Servicios.Casos.Plazos;
+using Fixa.Api.Servicios.Reportes.Categorias;
+using Fixa.Api.Servicios.Reportes.Validacion;
 
 namespace Fixa.Api.Tests.Patrones;
 
-/// <summary>Pruebas unitarias del Strategy y de la Chain of Responsibility (no usan la base).</summary>
 public sealed class PatronesComportamientoPruebas
 {
     private static readonly DatosReporte BacheValido = new(-17.78, -63.18, "bache", "Bache en la avenida", null, null);

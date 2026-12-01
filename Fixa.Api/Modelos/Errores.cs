@@ -1,0 +1,10 @@
+namespace Fixa.Api.Modelos;
+
+public sealed class ReglaNegocioException(string mensaje) : Exception(mensaje);
+
+public sealed class NoEncontradoException(string mensaje = "No se encontró el recurso.") : Exception(mensaje);
+
+public sealed class AccesoVecinoDenegadoException() : Exception(Mensaje)
+{
+    public const string Mensaje = "Código o clave incorrectos.";
+}

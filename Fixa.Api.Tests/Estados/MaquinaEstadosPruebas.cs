@@ -1,9 +1,8 @@
-using Fixa.Api.Dominio;
+using Fixa.Api.Modelos;
 using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Estados;
 
-/// <summary>Máquina de estados del caso (RN-03), prioridad (RN-05) y programación (RF-08).</summary>
 public sealed class MaquinaEstadosPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     private const string Rutas = "/api/v1/panel/casos";
@@ -50,7 +49,7 @@ public sealed class MaquinaEstadosPruebas(EntornoPruebas entorno) : PruebaApi(en
 
     [Theory]
     [InlineData("cerrada")]
-    [InlineData("duplicada")] // se marca con la vinculación, que exige el caso principal
+    [InlineData("duplicada")]
     [InlineData("asignada")]
     [InlineData("estado_inventado")]
     public async Task Los_estados_con_operacion_propia_no_se_cambian_directo(string estado)

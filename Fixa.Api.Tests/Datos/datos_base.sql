@@ -1,5 +1,3 @@
--- Datos mínimos y ficticios para las pruebas automáticas. No son datos reales.
--- Los usuarios se crean desde EntornoPruebas porque su contraseña necesita un hash bcrypt.
 
 INSERT INTO unidades_responsables (id, nombre, sigla) VALUES
     (1, 'Unidad de prueba de vialidad', 'UPV'),
@@ -11,7 +9,6 @@ INSERT INTO categorias (id, unidad_id, nombre, descripcion, activa, radio_cercan
     (2, 2, 'Fallas de alumbrado público', 'Prueba', true, 30, 'alumbrado'),
     (3, 3, 'Microbasurales / residuos', 'Prueba', true, 30, 'residuos');
 
--- Un distrito cuadrado que contiene el punto de prueba (-17.7833, -63.1821).
 INSERT INTO distritos (id, numero, nombre, limite) VALUES
     (1, 1, 'Distrito de prueba',
      ST_GeomFromText('POLYGON((-63.20 -17.80, -63.16 -17.80, -63.16 -17.76, -63.20 -17.76, -63.20 -17.80))', 4326));

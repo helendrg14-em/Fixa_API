@@ -3,7 +3,6 @@ using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Registro;
 
-/// <summary>Salud de la API y mensajes de validación en español, sin detalles internos.</summary>
 public sealed class ValidacionPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     private const string Seguimiento = "/api/v1/publico/seguimiento";

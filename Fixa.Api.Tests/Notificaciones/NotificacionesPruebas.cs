@@ -1,14 +1,10 @@
-using Fixa.Api.Dominio;
-using Fixa.Api.Infraestructura.Notificaciones;
+using Fixa.Api.Modelos;
+using Fixa.Api.Servicios.Notificaciones;
 using Fixa.Api.Tests.Infraestructura;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Fixa.Api.Tests.Notificaciones;
 
-/// <summary>
-/// Plantillas de los avisos (CRUD del administrador), avisos enviados al vecino y reintento de
-/// los que no se entregaron. También el rol del usuario en el login.
-/// </summary>
 public sealed class NotificacionesPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     private const string Plantillas = "/api/v1/panel/plantillas-notificacion";
@@ -23,7 +19,6 @@ public sealed class NotificacionesPruebas(EntornoPruebas entorno) : PruebaApi(en
     private async Task<PlantillaJson> PlantillaDeAsync(HttpClient admin, string estado) =>
         (await admin.GetFromJsonAsync<List<PlantillaJson>>(Plantillas))!.Single(p => p.Estado == estado);
 
-    /// <summary>Reporte de la app con el token de celular indicado; devuelve código, clave y caso.</summary>
     private async Task<ReporteCreado> ReporteConTokenAsync(string token)
     {
         var formulario = FormularioValido();
@@ -42,8 +37,6 @@ public sealed class NotificacionesPruebas(EntornoPruebas entorno) : PruebaApi(en
         Assert.Equal(HttpStatusCode.NoContent, respuesta.StatusCode);
     }
 
-    // ---------------------------------------------------------------- Rol en el login
-
     [Fact]
     public async Task El_login_devuelve_el_rol_del_usuario()
     {
@@ -56,7 +49,45 @@ public sealed class NotificacionesPruebas(EntornoPruebas entorno) : PruebaApi(en
         Assert.DoesNotContain("\"tipo\"", cuerpo);
     }
 
-    // ---------------------------------------------------------------- Plantillas
+    [Fact]
+    public async Task El_vecino_de_un_caso_duplicado_recibe_su_aviso()
+    {
+        var token = $"token-{Guid.NewGuid():N}";
+        var duplicado = await ReporteConTokenAsync(token);
+        await PasarARevisionAsync(duplicado.CasoId);
+        var principal = await CasoEnAsync(EstadoCaso.EnRevision);
+        var supervisor = await ComoAsync(Usuarios.SupervisorVialidad);
+
+        var respuesta = await supervisor.PostAsJsonAsync($"/api/v1/panel/casos/{duplicado.CasoId}/vinculacion", new { casoPrincipalId = principal });
+
+        Assert.Equal(HttpStatusCode.NoContent, respuesta.StatusCode);
+        Assert.Equal(2, Canal.Enviados.Count(e => e.Destino == token));
+        Assert.Contains(Canal.Enviados, e => e.Destino == token && e.Aviso.Mensaje.Contains("Duplicada"));
+    }
+
+    [Fact]
+    public async Task Si_un_canal_falla_el_aviso_queda_como_no_entregado()
+    {
+        var reporte = await ReporteConTokenAsync($"caido-{Guid.NewGuid():N}");
+
+        await PasarARevisionAsync(reporte.CasoId);
+
+        Assert.Equal("no_entregada", await Entorno.EscalarAsync<string>(
+            "SELECT n.estado_entrega FROM notificaciones n JOIN reportes r ON r.id = n.reporte_id WHERE r.codigo = $1", reporte.Codigo));
+    }
+
+    [Fact]
+    public async Task El_vecino_ve_el_motivo_del_rechazo()
+    {
+        var reporte = await RegistrarReporteAsync();
+        await PasarARevisionAsync(reporte.CasoId);
+        var supervisor = await ComoAsync(Usuarios.SupervisorVialidad);
+        await supervisor.PatchAsJsonAsync($"/api/v1/panel/casos/{reporte.CasoId}/estado", new { estado = "rechazada", motivo = "La foto no muestra un bache." });
+
+        var seguimiento = await Anonimo().PostAsJsonAsync("/api/v1/publico/seguimiento", new { codigo = reporte.Codigo, clave = reporte.Clave });
+
+        Assert.Contains("La foto no muestra un bache.", await seguimiento.Content.ReadAsStringAsync());
+    }
 
     [Fact]
     public async Task Hay_una_plantilla_inicial_por_cada_estado_del_caso()
@@ -82,7 +113,6 @@ public sealed class NotificacionesPruebas(EntornoPruebas entorno) : PruebaApi(en
         var admin = await ComoAsync(Usuarios.Administrador);
         var derivada = await PlantillaDeAsync(admin, "derivada");
 
-        // Un estado solo tiene una plantilla.
         var repetida = await admin.PostAsJsonAsync(Plantillas, new { estado = "derivada", titulo = "Otra", cuerpo = "Texto de prueba para el estado.", activa = true });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, repetida.StatusCode);
 
@@ -126,8 +156,6 @@ public sealed class NotificacionesPruebas(EntornoPruebas entorno) : PruebaApi(en
             new { estado = "recibida", titulo = "Título", cuerpo = "Texto suficiente para la prueba." })).StatusCode);
     }
 
-    // ---------------------------------------------------------------- Avisos y reintento
-
     [Fact]
     public async Task El_aviso_dice_el_estado_y_el_titulo_lleva_el_codigo()
     {
@@ -160,21 +188,17 @@ public sealed class NotificacionesPruebas(EntornoPruebas entorno) : PruebaApi(en
         var reporte = await ReporteConTokenAsync(token);
         await PasarARevisionAsync(reporte.CasoId);
 
-        // El vecino recibió el texto de la plantilla, con su código y el estado.
         Assert.Contains(Canal.Enviados, envio => envio.Destino == token
             && envio.Aviso.Mensaje == $"Estamos revisando tu reporte {reporte.Codigo}. Estado: En revisión.");
 
-        // El token vencido no recibió el aviso: queda como no entregado.
         var supervisor = await ComoAsync(Usuarios.SupervisorVialidad);
         var fallidos = (await supervisor.GetFromJsonAsync<List<AvisoJson>>($"{Avisos}?estadoEntrega=no_entregada&casoId={reporte.CasoId}"))!;
         var fallido = Assert.Single(fallidos);
         Assert.Equal(reporte.Codigo, fallido.CodigoReporte);
 
-        // Sin cambiar el contacto, el reintento vuelve a fallar.
         var reintento = await supervisor.PostAsync($"{Avisos}/{fallido.Id}/reintento", null);
         Assert.Equal("no_entregada", (await reintento.Content.ReadFromJsonAsync<AvisoJson>())!.EstadoEntrega);
 
-        // El vecino registra su celular nuevo y el reintento usa ese token.
         var dispositivo = await Anonimo().PatchAsJsonAsync("/api/v1/publico/dispositivo",
             new { codigo = reporte.Codigo, clave = reporte.Clave, tokenDispositivo = "token-nuevo-del-celular" });
         Assert.Equal(HttpStatusCode.NoContent, dispositivo.StatusCode);
@@ -183,7 +207,6 @@ public sealed class NotificacionesPruebas(EntornoPruebas entorno) : PruebaApi(en
         Assert.Equal(HttpStatusCode.OK, exitoso.StatusCode);
         Assert.Equal("enviada", (await exitoso.Content.ReadFromJsonAsync<AvisoJson>())!.EstadoEntrega);
 
-        // Un aviso ya entregado no se reintenta.
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await supervisor.PostAsync($"{Avisos}/{fallido.Id}/reintento", null)).StatusCode);
     }
 

@@ -47,32 +47,33 @@ Ningún endpoint devuelve entidades ni objetos anónimos: todo entra y sale como
 | GET | `/api/v1/publico/categorias` | Público |
 | GET | `/api/v1/publico/categorias/{codigo}/tipos` | Público |
 | POST | `/api/v1/publico/reportes` (multipart, con fotos) | Público, máx. 10 por IP cada 10 min |
-| POST | `/api/v1/publico/seguimiento` | Público, máx. 10 por IP por minuto |
-| POST | `/api/v1/publico/revisiones` (pedir revisión de un cierre, hasta 15 días) | Público con código y clave, máx. 10 por IP por minuto |
-| GET | `/api/v1/publico/mapa` (GeoJSON anónimo, ubicación aproximada) | Público, máx. 10 por IP por minuto |
-| POST | `/api/v1/publico/conformidad` (el vecino confirma o no la solución, hasta 15 días) | Público con código y clave, máx. 10 por IP por minuto |
-| PATCH | `/api/v1/publico/dispositivo` (guardar o quitar el token del celular para los avisos push) | Público con código y clave, máx. 10 por IP por minuto |
-| GET | `/api/v1/publico/casos/cercanos?categoria=&latitud=&longitud=` (casos abiertos en el radio de la categoría, sin datos personales) | Público, máx. 10 por IP por minuto |
+| POST | `/api/v1/publico/seguimiento` | Público, máx. 30 por IP por minuto |
+| POST | `/api/v1/publico/revisiones` (pedir revisión de un cierre, hasta 15 días) | Público con código y clave, máx. 30 por IP por minuto |
+| GET | `/api/v1/publico/mapa` (GeoJSON anónimo, ubicación aproximada) | Público, máx. 60 por IP por minuto |
+| POST | `/api/v1/publico/conformidad` (el vecino confirma o no la solución, hasta 15 días) | Público con código y clave, máx. 30 por IP por minuto |
+| PATCH | `/api/v1/publico/dispositivo` (guardar o quitar el token del celular para los avisos push) | Público con código y clave, máx. 30 por IP por minuto |
+| GET | `/api/v1/publico/casos/cercanos?categoria=&latitud=&longitud=` (casos abiertos en el radio de la categoría, sin datos personales) | Público, máx. 60 por IP por minuto |
 | POST | `/api/v1/publico/casos/{casoId}/apoyos` (apoyar un caso cercano, sin foto; recibe su propio código y clave) | Público, solo dentro del radio del caso, máx. 10 por IP cada 10 min |
 | POST | `/api/v1/panel/auth/login` | Público, máx. 5 por IP por minuto |
 | GET | `/api/v1/panel/auth/yo` | Funcionario con token |
 | GET | `/api/v1/panel/casos` y `/api/v1/panel/casos/{id}` | Supervisor (su unidad) y administrador (todas) |
 | PATCH | `/api/v1/panel/casos/{id}/estado` y `/prioridad` | Supervisor (su unidad) y administrador (todas) |
 | POST | `/api/v1/panel/casos/{id}/programaciones` y `/derivaciones` | Supervisor (su unidad) y administrador (todas) |
-| POST | `/api/v1/panel/casos/intervenciones/{id}/validacion` | Supervisor (su unidad) y administrador (todas) |
+| POST | `/api/v1/panel/casos/intervenciones/{id}/validacion` | Solo supervisor (su unidad): RN-04 y RNF03 |
 | PATCH | `/api/v1/panel/casos/{id}/categoria` (corregir categoría; el caso pasa a su unidad) | Supervisor (su unidad) y administrador (todas) |
 | GET | `/api/v1/panel/casos/{id}/cercanos` (posibles duplicados) | Supervisor (su unidad) y administrador (todas) |
 | POST | `/api/v1/panel/casos/{id}/vinculacion` (marcar duplicado de un caso principal) | Supervisor (su unidad) y administrador (todas) |
 | GET | `/api/v1/panel/casos/revisiones` y POST `/api/v1/panel/casos/revisiones/{id}` | Supervisor (su unidad) y administrador (todas) |
 | GET | `/api/v1/panel/indicadores` y `/api/v1/panel/mapa` (`?desde=&hasta=&distritoId=&categoria=`) | Supervisor (su unidad) y administrador (todas) |
 | POST | `/api/v1/panel/reportes` (multipart; registro por teléfono o en ventanilla, `canal` telefono o presencial, foto o `motivoSinFoto`; responde 201 con `Location` del caso) | Administrador |
+| DELETE | `/api/v1/panel/reportes/{id}?motivo=` (oculta un reporte falso, borra su foto y datos de contacto; queda en el historial) | Administrador |
 | GET | `/api/v1/panel/cuadrillas`, `/api/v1/panel/cuadrillas/{id}` y `/api/v1/panel/cuadrillas/{id}/tecnicos` | Supervisor (su unidad) y administrador (todas) |
 | POST | `/api/v1/panel/cuadrillas` (201 con `Location`; el administrador indica `unidadId`) | Supervisor (su unidad) y administrador (todas) |
 | PUT | `/api/v1/panel/cuadrillas/{id}` (nombre y turno: `Mañana` o `Tarde`) | Supervisor (su unidad) y administrador (todas) |
 | DELETE | `/api/v1/panel/cuadrillas/{id}` (solo sin técnicos ni programaciones) | Supervisor (su unidad) y administrador (todas) |
 | GET | `/api/v1/panel/ordenes` | Técnico (casos programados para su cuadrilla) |
 | POST | `/api/v1/panel/ordenes/{casoId}/inicio` | Técnico |
-| POST | `/api/v1/panel/ordenes/{casoId}/intervenciones` (multipart, con evidencia) | Técnico, máx. 10 por IP cada 10 min |
+| POST | `/api/v1/panel/ordenes/{casoId}/intervenciones` (multipart, con evidencia) | Técnico, máx. 10 por técnico cada 10 min |
 | GET | `/api/v1/panel/plantillas-notificacion` y `/{id}` (texto del aviso de cada estado del caso) | Administrador |
 | POST | `/api/v1/panel/plantillas-notificacion` (201 con `Location`; un estado tiene una sola plantilla) | Administrador |
 | PUT | `/api/v1/panel/plantillas-notificacion/{id}` (`activa: false` deja de avisar ese estado) | Administrador |

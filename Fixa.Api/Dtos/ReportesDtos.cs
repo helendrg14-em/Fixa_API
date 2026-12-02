@@ -93,7 +93,7 @@ public record SeguimientoSalida(
 
 public record RevisionSalida(string Estado, string? Respuesta, DateTime? FechaResolucion);
 
-public record CasoCercanoPublico(long CasoId, string Estado, string Tipo, int DistanciaMetros, int VecinosQueReportaron, DateOnly Desde);
+public record CasoCercanoPublico(long CasoId, string Estado, string Tipo, int DistanciaMetros, int VecinosQueReportaron, DateOnly Desde, string? Foto);
 
 public record CategoriaSalida(string Codigo, string Nombre, string Descripcion);
 

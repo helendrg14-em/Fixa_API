@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Fixa.Api.Controladores.Publico;
 
-public sealed record CasoCercanoFila(long CasoId, string Estado, DateTime FechaCreacion, string TipoIncidencia, double DistanciaMetros, int Reportes);
+public sealed record CasoCercanoFila(long CasoId, string Estado, DateTime FechaCreacion, string TipoIncidencia, double DistanciaMetros, int Reportes, string? Foto);
 
 [ApiController]
 [AllowAnonymous]
@@ -39,7 +39,9 @@ public class CasosPublicoController(FixaDbContext db) : ControllerBase
                      WHERE original.caso_id = caso.id AND original.eliminado_en IS NULL ORDER BY original.es_apoyo, original.id LIMIT 1) AS "TipoIncidencia",
                    MIN(ST_Distance(reporte.ubicacion::geography,
                                    ST_SetSRID(ST_MakePoint({longitud}, {latitud}), 4326)::geography)) AS "DistanciaMetros",
-                   (SELECT count(*) FROM reportes todos WHERE todos.caso_id = caso.id AND todos.eliminado_en IS NULL)::int AS "Reportes"
+                   (SELECT count(*) FROM reportes todos WHERE todos.caso_id = caso.id AND todos.eliminado_en IS NULL)::int AS "Reportes",
+                   (SELECT foto.url FROM reportes original JOIN fotos_reporte foto ON foto.reporte_id = original.id
+                     WHERE original.caso_id = caso.id AND original.eliminado_en IS NULL ORDER BY original.es_apoyo, original.id, foto.id LIMIT 1) AS "Foto"
             FROM casos caso
             JOIN categorias categoria ON categoria.id = caso.categoria_id
             JOIN reportes reporte ON reporte.caso_id = caso.id
@@ -62,7 +64,8 @@ public class CasosPublicoController(FixaDbContext db) : ControllerBase
             tiposDeLaCategoria.GetValueOrDefault(fila.TipoIncidencia, fila.TipoIncidencia),
             (int)Math.Round(fila.DistanciaMetros),
             fila.Reportes,
-            DateOnly.FromDateTime(fila.FechaCreacion))).ToList();
+            DateOnly.FromDateTime(fila.FechaCreacion),
+            fila.Foto)).ToList();
     }
 
     [HttpPost("{casoId:long}/apoyos")]

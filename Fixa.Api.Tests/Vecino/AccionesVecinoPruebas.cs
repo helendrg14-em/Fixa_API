@@ -45,6 +45,7 @@ public sealed class AccionesVecinoPruebas(EntornoPruebas entorno) : PruebaApi(en
         Assert.Contains($"\"casoId\":{reporte.CasoId}", respuesta);
         Assert.DoesNotContain(reporte.Codigo, respuesta);
         Assert.DoesNotContain("Reporte de prueba", respuesta);
+        Assert.Contains("\"foto\":\"http", respuesta);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using Fixa.Api.Seguridad;
 using Fixa.Api.Servicios;
 using Fixa.Api.Servicios.Auth;
 using Fixa.Api.Servicios.Casos;
+using Fixa.Api.Servicios.Cuadrillas;
 using Fixa.Api.Servicios.Indicadores;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -64,6 +65,7 @@ builder.Services.AddCors(cors => cors.AddDefaultPolicy(politica => politica
 builder.Services.AddServiciosExternos();
 builder.Services.AddScoped<PlazoAtencion>();
 builder.Services.AddScoped<GestorCasos>();
+builder.Services.AddScoped<GestorCuadrillas>();
 builder.Services.AddScoped<ControlVencimientos>();
 builder.Services.AddScoped<ConsultaIndicadores>();
 builder.Services.AddHostedService<VigilanteVencimientos>();

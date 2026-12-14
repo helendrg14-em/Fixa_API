@@ -145,11 +145,15 @@ public sealed class GestorCasos(
         var casoId = await db.Intervenciones.Where(i => i.Id == intervencionId).Select(i => (long?)i.CasoId).FirstOrDefaultAsync(cancelacion)
             ?? throw new NoEncontradoException();
 
-        await EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId), cancelacion, async caso =>
+        await EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId, soloSupervisor: true), cancelacion, async caso =>
         {
             var intervencion = await db.Intervenciones.FirstAsync(i => i.Id == intervencionId, cancelacion);
             if (intervencion.EstadoValidacion != EstadoResolucion.Pendiente.ABd())
                 throw new ReglaNegocioException("Esta intervención ya fue validada.");
+            if (intervencion.TecnicoId == supervisorId)
+                throw new UnauthorizedAccessException();
+            if (aprobar && !await db.Evidencias.AnyAsync(e => e.IntervencionId == intervencionId, cancelacion))
+                throw new ReglaNegocioException("No se puede cerrar un caso sin evidencia de la intervención.");
             if (!aprobar && string.IsNullOrWhiteSpace(observacion))
                 throw new ReglaNegocioException("Indica la observación para el técnico.");
 
@@ -173,6 +177,8 @@ public sealed class GestorCasos(
         await EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId), cancelacion, async caso =>
         {
             var solicitud = await db.SolicitudesRevision.FirstAsync(s => s.Id == solicitudId, cancelacion);
+            if (Estado(caso) != EstadoCaso.Cerrada)
+                throw new ReglaNegocioException("Solo se puede responder la revisión de un caso cerrado.");
             if (solicitud.Estado != EstadoResolucion.Pendiente.ABd())
                 throw new ReglaNegocioException("Esta solicitud ya fue respondida.");
             if (!aceptar && string.IsNullOrWhiteSpace(respuesta))
@@ -353,13 +359,15 @@ public sealed class GestorCasos(
         }
     }
 
-    private Permiso DeSuUnidad(long usuarioId) => (casoId, cancelacion) =>
-        db.Casos.AnyAsync(c => c.Id == casoId && db.Usuarios.Any(u => u.Id == usuarioId && u.Activo
-            && (u.Rol == Roles.Administrador || (u.UnidadId != null && u.UnidadId == c.UnidadId))), cancelacion);
+    private Permiso DeSuUnidad(long usuarioId, bool soloSupervisor = false) => (casoId, cancelacion) =>
+        db.Casos.AnyAsync(c => c.Id == casoId && db.Usuarios.Any(u => u.Id == usuarioId && u.Activo && !u.DebeRegistrarPassword
+            && ((!soloSupervisor && u.Rol == Roles.Administrador)
+                || (u.Rol == Roles.Supervisor && u.UnidadId != null && u.UnidadId == c.UnidadId))), cancelacion);
 
     private Permiso DeSuCuadrilla(long tecnicoId) => (casoId, cancelacion) =>
         db.Programaciones.AnyAsync(p => p.CasoId == casoId && p.Vigente
-            && db.Usuarios.Any(u => u.Id == tecnicoId && u.CuadrillaId != null && u.CuadrillaId == p.CuadrillaId), cancelacion);
+            && db.Usuarios.Any(u => u.Id == tecnicoId && u.Activo && !u.DebeRegistrarPassword
+                && u.Rol == Roles.Tecnico && u.CuadrillaId != null && u.CuadrillaId == p.CuadrillaId), cancelacion);
 
     private static readonly Permiso SinRestriccion = (_, _) => Task.FromResult(true);
 

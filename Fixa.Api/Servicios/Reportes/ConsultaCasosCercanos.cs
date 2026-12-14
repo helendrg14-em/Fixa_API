@@ -18,6 +18,9 @@ public sealed class ConsultaCasosCercanos(FixaDbContext db, IOptions<PaginacionO
         if (!ValoresBd.TryDesdeBd<CodigoCategoria>(filtro.Categoria, out var categoria))
             throw new ReglaNegocioException("La categoría no existe.");
 
+        if (!Coordenadas.SonValidas(filtro.Latitud, filtro.Longitud))
+            throw new ReglaNegocioException("La ubicación no es válida.");
+
         var categoriaBd = categoria.ABd();
         var latitud = filtro.Latitud!.Value;
         var longitud = filtro.Longitud!.Value;

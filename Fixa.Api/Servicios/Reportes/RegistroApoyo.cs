@@ -20,6 +20,8 @@ public sealed class RegistroApoyo(FixaDbContext db, VerificadorClave claves)
 {
     public async Task<ReporteRegistrado> RegistrarAsync(DatosApoyo apoyo, CancellationToken cancelacion)
     {
+        if (!Coordenadas.SonValidas(apoyo.Latitud, apoyo.Longitud))
+            throw new ReglaNegocioException("Marca en el mapa dónde está el problema.");
         var correo = Limpiar(apoyo.CorreoContacto)?.ToLowerInvariant();
         var token = Limpiar(apoyo.TokenDispositivo);
         CadenasDeValidacion.ParaApoyo().Exigir(new DatosAValidar(

@@ -99,6 +99,19 @@ public sealed class RegistroReportesPruebas(EntornoPruebas entorno) : PruebaApi(
     }
 
     [Theory]
+    [InlineData("NaN")]
+    [InlineData("Infinity")]
+    public async Task Coordenadas_no_finitas_no_crean_reportes_ni_generan_500(string valor)
+    {
+        var formulario = FormularioValido();
+        formulario["latitud"] = valor;
+        var respuesta = await EnviarReporteAsync(formulario, FotoJpg);
+
+        Assert.True(respuesta.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity);
+        Assert.Equal(0L, await Entorno.EscalarAsync<long>("SELECT count(*) FROM reportes WHERE clave_idempotencia = $1", formulario["claveIdempotencia"]));
+    }
+
+    [Theory]
     [InlineData("drenaje")]
     [InlineData("seguridad")]
     public async Task Solo_se_aceptan_las_tres_categorias(string categoria)

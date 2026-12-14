@@ -65,6 +65,7 @@ builder.Services.AddCors(cors => cors.AddDefaultPolicy(politica => politica
 builder.Services.AddServiciosExternos();
 builder.Services.AddScoped<PlazoAtencion>();
 builder.Services.AddScoped<GestorCasos>();
+builder.Services.AddScoped<ConsultaDuplicados>();
 builder.Services.AddScoped<GestorCuadrillas>();
 builder.Services.AddScoped<ControlVencimientos>();
 builder.Services.AddScoped<ConsultaIndicadores>();

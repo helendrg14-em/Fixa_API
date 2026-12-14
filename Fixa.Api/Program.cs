@@ -58,10 +58,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
-builder.Services.AddCors(cors => cors.AddDefaultPolicy(politica => politica
-    .WithOrigins(builder.Configuration.GetSection("Cors:Origenes").Get<string[]>() ?? [])
-    .WithMethods("GET", "POST", "PATCH")
-    .WithHeaders("Authorization", "Content-Type")));
+builder.Services.AddCorsFixa(builder.Configuration);
 
 builder.Services.AddServiciosExternos();
 builder.Services.AddScoped<PlazoAtencion>();

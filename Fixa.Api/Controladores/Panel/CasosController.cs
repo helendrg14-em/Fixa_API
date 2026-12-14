@@ -213,7 +213,7 @@ public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencim
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> ResolverRevision(long id, SolicitudRespuestaRevision solicitud, CancellationToken cancelacion)
     {
-        await gestor.ResolverRevisionAsync(id, SupervisorId, solicitud.Aceptar, solicitud.Respuesta?.Trim(), cancelacion);
+        await gestor.ResolverRevisionAsync(id, SupervisorId, solicitud.Aceptar!.Value, solicitud.Respuesta?.Trim(), cancelacion);
         return NoContent();
     }
 
@@ -226,7 +226,7 @@ public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencim
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> ValidarIntervencion(long id, SolicitudValidacion solicitud, CancellationToken cancelacion)
     {
-        await gestor.ValidarIntervencionAsync(id, SupervisorId, solicitud.Aprobar, solicitud.Observacion?.Trim(), cancelacion);
+        await gestor.ValidarIntervencionAsync(id, SupervisorId, solicitud.Aprobar!.Value, solicitud.Observacion?.Trim(), cancelacion);
         return NoContent();
     }
 }

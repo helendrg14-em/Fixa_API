@@ -37,8 +37,8 @@ public sealed class RegistroReportesPruebas(EntornoPruebas entorno) : PruebaApi(
         var primera = await EnviarReporteAsync(formulario, FotoJpg);
         var segunda = await EnviarReporteAsync(formulario, FotoJpg);
 
-        Assert.Equal(HttpStatusCode.Created, primera.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, segunda.StatusCode);
+        await ExigirEstadoAsync(primera, HttpStatusCode.Created);
+        await ExigirEstadoAsync(segunda, HttpStatusCode.OK);
         Assert.Equal(1L, await Entorno.EscalarAsync<long>("SELECT count(*) FROM reportes WHERE clave_idempotencia = $1", formulario["claveIdempotencia"]));
     }
 
@@ -46,26 +46,32 @@ public sealed class RegistroReportesPruebas(EntornoPruebas entorno) : PruebaApi(
     public async Task El_reintento_entrega_una_clave_que_sirve_para_el_seguimiento()
     {
         var formulario = FormularioValido();
-        await EnviarReporteAsync(formulario, FotoJpg);
+        await ExigirEstadoAsync(await EnviarReporteAsync(formulario, FotoJpg), HttpStatusCode.Created);
 
-        var reintento = (await (await EnviarReporteAsync(formulario, FotoJpg)).Content.ReadFromJsonAsync<Entregado>())!;
+        var respuesta = await EnviarReporteAsync(formulario, FotoJpg);
+        await ExigirEstadoAsync(respuesta, HttpStatusCode.OK);
+        var reintento = (await respuesta.Content.ReadFromJsonAsync<Entregado>())!;
 
         var seguimiento = await Anonimo().PostAsJsonAsync("/api/v1/publico/seguimiento", new { codigo = reintento.Codigo, clave = reintento.Clave });
-        Assert.Equal(HttpStatusCode.OK, seguimiento.StatusCode);
+        await ExigirEstadoAsync(seguimiento, HttpStatusCode.OK);
     }
 
     [Fact]
     public async Task El_reintento_no_entrega_clave_si_paso_un_dia_o_la_idempotencia_es_corta()
     {
         var antiguo = FormularioValido();
-        await EnviarReporteAsync(antiguo, FotoJpg);
+        await ExigirEstadoAsync(await EnviarReporteAsync(antiguo, FotoJpg), HttpStatusCode.Created);
         await Entorno.EjecutarAsync("UPDATE reportes SET fecha_registro = fecha_registro - interval '2 days' WHERE clave_idempotencia = $1", antiguo["claveIdempotencia"]);
         var corto = FormularioValido();
         corto["claveIdempotencia"] = Guid.NewGuid().ToString("N")[..12];
-        await EnviarReporteAsync(corto, FotoJpg);
+        await ExigirEstadoAsync(await EnviarReporteAsync(corto, FotoJpg), HttpStatusCode.Created);
 
         foreach (var formulario in new[] { antiguo, corto })
-            Assert.Null((await (await EnviarReporteAsync(formulario, FotoJpg)).Content.ReadFromJsonAsync<Entregado>())!.Clave);
+        {
+            var respuesta = await EnviarReporteAsync(formulario, FotoJpg);
+            await ExigirEstadoAsync(respuesta, HttpStatusCode.OK);
+            Assert.Null((await respuesta.Content.ReadFromJsonAsync<Entregado>())!.Clave);
+        }
     }
 
     private sealed record Entregado(string Codigo, string? Clave);

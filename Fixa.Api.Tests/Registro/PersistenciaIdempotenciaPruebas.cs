@@ -60,6 +60,13 @@ public sealed class PersistenciaIdempotenciaPruebas(EntornoPruebas entorno) : Pr
             almacen.AntesDeGuardar = null;
         }
 
+        if (respuestas.Count(r => r.StatusCode == HttpStatusCode.Created) != 1 ||
+            respuestas.Count(r => r.StatusCode == HttpStatusCode.OK) != 1)
+        {
+            var detalles = await Task.WhenAll(respuestas.Select(DescribirRespuestaAsync));
+            Assert.Fail($"Se esperaba un HTTP 201 y un HTTP 200: {string.Join(" | ", detalles)}");
+        }
+
         Assert.Single(respuestas, r => r.StatusCode == HttpStatusCode.Created);
         Assert.Single(respuestas, r => r.StatusCode == HttpStatusCode.OK);
         var a = (await respuestas[0].Content.ReadFromJsonAsync<ReporteRegistradoSalida>())!;

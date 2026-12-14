@@ -177,6 +177,12 @@ Por eso, primero se pone en marcha FIXA_back y después esta API.
 
 Para editar sirve VS Code con la extensión **C# Dev Kit**, o Visual Studio 2022 o superior.
 
+**Requisito de seguridad:** instalar un SDK .NET 10 que incluya los runtimes .NET y ASP.NET Core
+10.0.16 o posteriores de la rama 10.0. Comprobar con `dotnet --list-runtimes`. La API y las
+pruebas requieren ese parche mínimo por [CVE-2026-128145](https://github.com/advisories/GHSA-jhxf-6qff-p2jg).
+Al reconstruir una imagen de la API en el entorno autorizado, usar una imagen base actualizada
+de .NET 10; no reutilizar una imagen con un runtime afectado.
+
 ## Ejecutar
 
 ```bash

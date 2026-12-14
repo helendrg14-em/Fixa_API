@@ -61,6 +61,7 @@ public sealed class CuadrillasController(FixaDbContext db) : ControllerBase
     [ProducesResponseType<CuadrillaSalida>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Crear(CuadrillaEntrada entrada, CancellationToken cancelacion)
     {
         var unidadId = await UnidadParaCrearAsync(entrada.UnidadId, cancelacion);
@@ -81,6 +82,7 @@ public sealed class CuadrillasController(FixaDbContext db) : ControllerBase
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Editar(long id, CuadrillaEntrada entrada, CancellationToken cancelacion)
     {
         var cuadrilla = await (await VisiblesAsync(cancelacion)).AsTracking().FirstOrDefaultAsync(c => c.Id == id, cancelacion)
@@ -146,7 +148,7 @@ public sealed class CuadrillasController(FixaDbContext db) : ControllerBase
     private async Task ExigirNombreLibreAsync(long unidadId, string nombre, long? idActual, CancellationToken cancelacion)
     {
         if (await db.Cuadrillas.AnyAsync(c => c.UnidadId == unidadId && c.Nombre == nombre && c.Id != idActual, cancelacion))
-            throw new ReglaNegocioException("Ya existe una cuadrilla con ese nombre en la unidad.");
+            throw new ConflictoUnicidadException("Ya existe una cuadrilla con ese nombre en la unidad.");
     }
 
     private static string TurnoValido(string turno) =>

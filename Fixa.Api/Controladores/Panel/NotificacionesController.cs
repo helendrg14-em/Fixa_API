@@ -22,6 +22,7 @@ public sealed class NotificacionesController(FixaDbContext db, ServicioNotificac
 
     [HttpGet]
     [EndpointSummary("Listar los avisos enviados")]
+    [EndpointDescription("Filtros opcionales: estadoEntrega (pendiente, enviada o no_entregada) y casoId. La lista se limita a 200 avisos visibles para el usuario.")]
     [ProducesResponseType<List<NotificacionSalida>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<List<NotificacionSalida>> Listar(string? estadoEntrega, long? casoId, CancellationToken cancelacion)
@@ -42,6 +43,7 @@ public sealed class NotificacionesController(FixaDbContext db, ServicioNotificac
 
     [HttpGet("{id:long}")]
     [EndpointSummary("Consultar un aviso por ID")]
+    [EndpointDescription("El administrador consulta cualquier aviso; el supervisor solo consulta avisos de su unidad. La respuesta no expone correo ni token del vecino.")]
     [ProducesResponseType<NotificacionSalida>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<NotificacionSalida> ObtenerPorId(long id, CancellationToken cancelacion) =>
@@ -50,6 +52,7 @@ public sealed class NotificacionesController(FixaDbContext db, ServicioNotificac
 
     [HttpPost("{id:long}/reintento")]
     [EndpointSummary("Reintentar un aviso que no se entregó")]
+    [EndpointDescription("Reintenta el aviso visible para el usuario y devuelve su estado actualizado sin exponer datos de contacto del vecino.")]
     [ProducesResponseType<NotificacionSalida>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]

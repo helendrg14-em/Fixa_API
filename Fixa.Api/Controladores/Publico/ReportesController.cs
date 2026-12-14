@@ -53,11 +53,22 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
 
     [HttpPost("seguimiento")]
     [EnableRateLimiting(Limites.Consulta)]
+    [EndpointSummary("Consultar el seguimiento de un reporte")]
+    [EndpointDescription("Envía en el cuerpo JSON el código y la clave de seguimiento entregados al registrar el reporte. No requiere JWT ni incluye datos de contacto del vecino.")]
+    [ProducesResponseType<SeguimientoSalida>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<SeguimientoSalida>> Seguimiento(SolicitudSeguimiento solicitud, CancellationToken cancelacion) =>
         await new ConsultarSeguimiento(db).EjecutarAsync(solicitud.Codigo, solicitud.Clave, cancelacion);
 
     [HttpPost("revisiones")]
     [EnableRateLimiting(Limites.Consulta)]
+    [EndpointSummary("Solicitar la revisión de un cierre")]
+    [EndpointDescription("Envía el código y la clave del reporte junto con el motivo de revisión. Devuelve 201 cuando recibe la solicitud; no requiere JWT.")]
+    [ProducesResponseType<MensajeSalida>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> SolicitarRevision(SolicitudRevisionCierre solicitud, CancellationToken cancelacion)
     {
         await new SolicitarRevisionCierre(db, gestor, solicitud.Motivo.Trim())
@@ -67,6 +78,12 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
 
     [HttpPost("conformidad")]
     [EnableRateLimiting(Limites.Consulta)]
+    [EndpointSummary("Registrar la conformidad con la solución")]
+    [EndpointDescription("Envía el código y la clave del reporte y el valor booleano conforme. Devuelve un mensaje y no requiere JWT.")]
+    [ProducesResponseType<MensajeSalida>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Conformidad(SolicitudConformidad solicitud, CancellationToken cancelacion)
     {
         var conforme = solicitud.Conforme!.Value;
@@ -78,6 +95,12 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
 
     [HttpPatch("dispositivo")]
     [EnableRateLimiting(Limites.Consulta)]
+    [EndpointSummary("Actualizar el dispositivo para recibir avisos")]
+    [EndpointDescription("Envía el código y la clave del reporte junto con el token del dispositivo. El token puede ser null para quitar el dispositivo. Devuelve 204 y no requiere JWT.")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Dispositivo(SolicitudDispositivo solicitud, CancellationToken cancelacion)
     {
         await new ActualizarDispositivo(db, solicitud.TokenDispositivo).EjecutarAsync(solicitud.Codigo, solicitud.Clave, cancelacion);

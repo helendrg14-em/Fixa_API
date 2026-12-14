@@ -76,6 +76,14 @@ public class CasosPublicoController(FixaDbContext db) : ControllerBase
 
     [HttpPost("{casoId:long}/apoyos")]
     [EnableRateLimiting(Limites.Registro)]
+    [EndpointSummary("Apoyar un caso cercano")]
+    [EndpointDescription("Envía latitud, longitud, clave de idempotencia y, opcionalmente, correo y token de dispositivo. En el primer registro devuelve la clave de seguimiento; una repetición idempotente puede omitirla.")]
+    [ProducesResponseType<ReporteRegistradoSalida>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ReporteRegistradoSalida>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Apoyar(long casoId, SolicitudApoyo solicitud, CancellationToken cancelacion)
     {
         var resultado = await new RegistroApoyo(db).RegistrarAsync(new DatosApoyo(

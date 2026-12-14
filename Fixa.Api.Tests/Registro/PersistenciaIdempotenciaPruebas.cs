@@ -23,8 +23,9 @@ public sealed class PersistenciaIdempotenciaPruebas(EntornoPruebas entorno) : Pr
             WHERE r.codigo = $1 AND r.clave_hash <> $2 AND cat.codigo = 'bache'
               AND u.id = cat.unidad_id AND e.tipo = 'registro'
               AND ST_SRID(r.ubicacion) = 4326 AND ST_Contains(d.limite, r.ubicacion)
+              AND ST_X(r.ubicacion) = $3 AND ST_Y(r.ubicacion) = $4
               AND f.url LIKE 'https://%'
-            """, reporte.Codigo, reporte.Clave);
+            """, reporte.Codigo, reporte.Clave, Longitud, Latitud);
 
         Assert.Equal(1L, relacionados);
         var hash = await Entorno.EscalarAsync<string>("SELECT clave_hash FROM reportes WHERE codigo = $1", reporte.Codigo);

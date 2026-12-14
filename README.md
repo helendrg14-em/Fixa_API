@@ -153,17 +153,6 @@ de la API: el modelo y luego `dotnet ef migrations add NombreDelCambio --output-
 **Al desplegar**, primero las migraciones de Laravel contra Supabase (`php artisan migrate --force`)
 y después esta API.
 
-### Unicidad de cuadrillas y reversión
-
-Las escrituras de cuadrillas se serializan por unidad mediante una transacción PostgreSQL;
-un nombre ya ocupado devuelve 409. Solo se eliminan cuadrillas sin técnicos ni programaciones.
-La restricción global para todos los escritores debe implementarse en el esquema propietario
-Laravel: [COORDINACION_UNICIDAD_CUADRILLAS.md](docs/COORDINACION_UNICIDAD_CUADRILLAS.md).
-
-No se modifican migraciones EF existentes en esta revisión. Se comprobó que el modelo y
-snapshot coinciden. La reversión del código se realiza con un commit revisado sin reescribir
-historial. La eventual reversión del índice se coordina con Laravel en una base descartable.
-
 ## Qué instalar (una sola vez)
 
 | Programa | Para qué | Cómo comprobarlo |
@@ -241,15 +230,15 @@ créditos ni necesitan credenciales.
 Ejemplo en PowerShell, con datos ficticios de desarrollo:
 
 ```powershell
-docker run --rm -d --name fixa-postgis-pruebas-fern-ir -p 127.0.0.1:54329:5432 -e POSTGRES_USER=fixa_pruebas -e POSTGRES_PASSWORD=solo_pruebas_local -e POSTGRES_DB=postgres postgis/postgis:17-3.5
-docker exec fixa-postgis-pruebas-fern-ir pg_isready -U fixa_pruebas
+docker run --rm -d --name fixa-postgis-pruebas -p 127.0.0.1:54329:5432 -e POSTGRES_USER=fixa_pruebas -e POSTGRES_PASSWORD=solo_pruebas_local -e POSTGRES_DB=postgres postgis/postgis:17-3.5
+docker exec fixa-postgis-pruebas pg_isready -U fixa_pruebas
 $env:FIXA_PRUEBAS_DB = "Host=127.0.0.1;Port=54329;Database=postgres;Username=fixa_pruebas;Password=solo_pruebas_local"
 dotnet restore Fixa.slnx
 dotnet build Fixa.slnx --configuration Release --no-restore
 dotnet test Fixa.slnx --configuration Release --no-build
 dotnet list Fixa.slnx package --vulnerable --include-transitive
 # Al terminar, detener únicamente este contenedor descartable:
-docker stop fixa-postgis-pruebas-fern-ir
+docker stop fixa-postgis-pruebas
 ```
 
 Nunca usar Supabase ni la base compartida para las pruebas. El usuario de la instancia de prueba
@@ -289,9 +278,3 @@ Las tablas de la API se excluyen porque las pruebas las crean con las migracione
 - Detrás del proxy de Render, la IP real del vecino se lee solo del último salto (`ForwardLimit = 1`), así no se puede falsificar.
 - Apoyar un caso exige estar dentro de su radio de cercanía, para que nadie infle los apoyos desde lejos (OWASP API6).
 - Consultas geográficas con parámetros (nunca texto pegado en el SQL); los casos cercanos no muestran códigos, descripciones ni contactos (RN-07).
-
-## Revisión del integrador
-
-Consulta [REVISION_INTEGRADOR_FERN_IR.md](docs/REVISION_INTEGRADOR_FERN_IR.md) para los
-resultados reales de compilación, pruebas, commits, clientes y limitaciones de verificación.
-La integración exige PostGIS descartable; no se declara aprobada si el fixture no puede iniciarse.

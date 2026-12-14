@@ -1,16 +1,17 @@
 using System.Data;
 using System.Linq.Expressions;
+using Fixa.Api.Configuracion;
 using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
 using Fixa.Api.Modelos.Entidades;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Fixa.Api.Servicios.Cuadrillas;
 
-public sealed class GestorCuadrillas(FixaDbContext db)
+public sealed class GestorCuadrillas(FixaDbContext db, IOptions<CuadrillasOptions> opciones)
 {
-    private static readonly string[] Turnos = ["Mañana", "Tarde"];
     private static readonly string TipoTecnico = TipoUsuario.Tecnico.ABd();
 
     private static readonly Expression<Func<Cuadrilla, CuadrillaSalida>> Salida = c =>
@@ -140,9 +141,12 @@ public sealed class GestorCuadrillas(FixaDbContext db)
             throw new ConflictoUnicidadException("Ya existe una cuadrilla con ese nombre en la unidad.");
     }
 
-    private static string TurnoValido(string turno) =>
-        Turnos.FirstOrDefault(t => string.Equals(t, turno.Trim(), StringComparison.OrdinalIgnoreCase))
-            ?? throw new ReglaNegocioException("El turno debe ser Mañana o Tarde.");
+    private string TurnoValido(string turno)
+    {
+        var turnos = opciones.Value.Turnos;
+        return turnos.FirstOrDefault(t => string.Equals(t, turno.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? throw new ReglaNegocioException($"El turno debe ser {string.Join(" o ", turnos)}.");
+    }
 
     private static NoEncontradoException NoExiste() => new("La cuadrilla no existe o no es de tu unidad.");
 }

@@ -5,6 +5,7 @@ using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
 using Fixa.Api.Servicios.Auth;
 using Fixa.Api.Servicios.Casos;
+using Fixa.Api.Servicios.Reportes.Categorias;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -142,7 +143,7 @@ public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencim
     public async Task<IActionResult> Reclasificar(long id, SolicitudCategoria solicitud, CancellationToken cancelacion)
     {
         if (!ValoresBd.TryDesdeBd<CodigoCategoria>(solicitud.Categoria, out var categoria))
-            throw new ReglaNegocioException("La categoría debe ser bache, alumbrado o residuos.");
+            throw new ReglaNegocioException(await CategoriasDisponibles.MensajeAsync(db, cancelacion));
         await gestor.ReclasificarAsync(id, SupervisorId, categoria, solicitud.Motivo.Trim(), cancelacion);
         return NoContent();
     }

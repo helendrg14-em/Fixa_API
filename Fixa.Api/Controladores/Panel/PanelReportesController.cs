@@ -7,6 +7,7 @@ using Fixa.Api.Servicios.Auth;
 using Fixa.Api.Servicios.Casos;
 using Fixa.Api.Servicios.Fotos;
 using Fixa.Api.Servicios.Reportes;
+using Fixa.Api.Servicios.Reportes.Categorias;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +19,7 @@ namespace Fixa.Api.Controladores.Panel;
 [Route("api/v1/panel/reportes")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
-public class PanelReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorCasos gestor, VerificadorClave claves) : ControllerBase
+public class PanelReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorCasos gestor, VerificadorClave claves, ValidadorFoto validador) : ControllerBase
 {
     [HttpPost]
     [Consumes("multipart/form-data")]
@@ -33,10 +34,10 @@ public class PanelReportesController(FixaDbContext db, IAlmacenFotos almacen, Ge
             throw new ReglaNegocioException("El canal debe ser telefono o presencial.");
 
         var codigo = ValoresBd.TryDesdeBd<CodigoCategoria>(solicitud.Categoria, out var valor) ? valor.ABd() : null;
-        var categoria = await db.Categorias.AsNoTracking().FirstOrDefaultAsync(c => c.Codigo == codigo && c.Activa, cancelacion)
+        var categoria = await CategoriasDisponibles.Activas(db).FirstOrDefaultAsync(c => c.Codigo == codigo, cancelacion)
             ?? throw new ReglaNegocioException("La categoría no existe.");
 
-        var resultado = await new ReporteBuilder(db, almacen, claves, categoria, canal)
+        var resultado = await new ReporteBuilder(db, almacen, claves, validador, categoria, canal)
             .EnUbicacion(solicitud.Latitud, solicitud.Longitud)
             .ConTipo(solicitud.TipoIncidencia)
             .ConDescripcion(solicitud.Descripcion)

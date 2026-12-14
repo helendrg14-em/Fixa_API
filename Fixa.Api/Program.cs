@@ -7,6 +7,7 @@ using Fixa.Api.Servicios.Auth;
 using Fixa.Api.Servicios.Casos;
 using Fixa.Api.Servicios.Cuadrillas;
 using Fixa.Api.Servicios.Indicadores;
+using Fixa.Api.Servicios.Fotos;
 using Fixa.Api.Servicios.Reportes;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -64,6 +65,9 @@ builder.Services.AddAuthorizationBuilder()
 
 builder.Services.AddCorsFixa(builder.Configuration);
 PaginacionOptions.Registrar(builder.Services, builder.Configuration);
+ReglasOptions.Registrar(builder.Services, builder.Configuration);
+CuadrillasOptions.Registrar(builder.Services, builder.Configuration);
+builder.Services.AddSingleton<ValidadorFoto>();
 
 builder.Services.AddServiciosExternos();
 builder.Services.AddScoped<PlazoAtencion>();
@@ -88,6 +92,8 @@ var jwt = app.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
 var verificador = app.Services.GetRequiredService<VerificadorClave>();
 _ = app.Services.GetRequiredService<IOptions<PaginacionOptions>>().Value;
 _ = app.Services.GetRequiredService<IOptions<LimitesOptions>>().Value;
+_ = app.Services.GetRequiredService<IOptions<ReglasOptions>>().Value;
+_ = app.Services.GetRequiredService<IOptions<CuadrillasOptions>>().Value;
 ServicioAutenticacion.Instancia.Configurar(app.Configuration["Jwt:Clave"], jwt, verificador);
 verificador.PrepararRellenos();
 

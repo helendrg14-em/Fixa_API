@@ -1,10 +1,11 @@
+using Fixa.Api.Configuracion;
 using Fixa.Api.Modelos;
+using Microsoft.Extensions.Options;
 
 namespace Fixa.Api.Servicios.Fotos;
 
-public static class ValidadorFoto
+public sealed class ValidadorFoto(IOptions<ReglasOptions> reglas)
 {
-    public const int MaximoFotos = 3;
     public const long MaximoBytes = 3 * 1024 * 1024;
 
     private static readonly byte[][] firmas =
@@ -13,12 +14,13 @@ public static class ValidadorFoto
         [0x89, 0x50, 0x4E, 0x47],
     ];
 
-    public static void Validar(IReadOnlyCollection<IFormFile> fotos, bool obligatoria)
+    public void Validar(IReadOnlyCollection<IFormFile> fotos, bool obligatoria)
     {
+        var maximoFotos = reglas.Value.MaximoFotos;
         if (obligatoria && fotos.Count == 0)
             throw new ReglaNegocioException("Agrega al menos una foto.");
-        if (fotos.Count > MaximoFotos)
-            throw new ReglaNegocioException($"Puedes enviar como máximo {MaximoFotos} fotos.");
+        if (fotos.Count > maximoFotos)
+            throw new ReglaNegocioException($"Puedes enviar como máximo {maximoFotos} fotos.");
 
         foreach (var foto in fotos)
         {

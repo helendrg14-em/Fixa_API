@@ -1,3 +1,4 @@
+using Fixa.Api.Configuracion;
 using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
@@ -5,10 +6,11 @@ using Fixa.Api.Seguridad;
 using Fixa.Api.Servicios.Casos;
 using Fixa.Api.Servicios.Reportes.Validacion;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Fixa.Api.Servicios.Reportes.AccionesVecino;
 
-public sealed class ConsultarSeguimiento(FixaDbContext db, VerificadorClave claves) : AccionDelVecino<SeguimientoSalida>(db, claves)
+public sealed class ConsultarSeguimiento(FixaDbContext db, VerificadorClave claves, IOptions<ReglasOptions> reglas) : AccionDelVecino<SeguimientoSalida>(db, claves)
 {
     protected override async Task<SeguimientoSalida> RealizarAsync(long reporteId, CancellationToken cancelacion)
     {
@@ -39,7 +41,7 @@ public sealed class ConsultarSeguimiento(FixaDbContext db, VerificadorClave clav
             .FirstAsync(cancelacion);
 
         var estado = ValoresBd.DesdeBd<EstadoCaso>(reporte.Estado);
-        var revisionAbierta = estado == EstadoCaso.Cerrada ? reporte.FechaCierre?.AddDays(GestorCasos.DiasParaRevision) : null;
+        var revisionAbierta = estado == EstadoCaso.Cerrada ? reporte.FechaCierre?.AddDays(reglas.Value.DiasParaRevision) : null;
         return new SeguimientoSalida(
             reporte.Codigo,
             estado.Texto(),

@@ -13,7 +13,7 @@ namespace Fixa.Api.Servicios.Reportes;
 
 public record ReporteRegistrado(string Codigo, string? Clave, bool YaExistia);
 
-public sealed class ReporteBuilder(FixaDbContext db, IAlmacenFotos almacen, VerificadorClave claves, Categoria categoria, CanalOrigen canal)
+public sealed class ReporteBuilder(FixaDbContext db, IAlmacenFotos almacen, VerificadorClave claves, ValidadorFoto validador, Categoria categoria, CanalOrigen canal)
 {
     private double? latitud, longitud;
     private int? numeroLuminarias;
@@ -79,7 +79,7 @@ public sealed class ReporteBuilder(FixaDbContext db, IAlmacenFotos almacen, Veri
             TokenDispositivo: tokenDispositivo));
 
         var asistido = canal is CanalOrigen.Telefono or CanalOrigen.Presencial;
-        ValidadorFoto.Validar(fotos, obligatoria: !asistido);
+        validador.Validar(fotos, obligatoria: !asistido);
         if (asistido && funcionarioId is null)
             throw new ReglaNegocioException("El registro por teléfono o en ventanilla lo hace un funcionario.");
         if (asistido && fotos.Count == 0 && (motivoSinFoto is null || motivoSinFoto.Length < 5))

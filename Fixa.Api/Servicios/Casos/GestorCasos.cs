@@ -1,16 +1,20 @@
+using Fixa.Api.Configuracion;
 using Fixa.Api.Datos;
 using Fixa.Api.Modelos;
 using Fixa.Api.Modelos.Entidades;
 using Fixa.Api.Servicios.Fotos;
 using Fixa.Api.Servicios.Notificaciones;
+using Fixa.Api.Servicios.Reportes.Categorias;
+using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fixa.Api.Servicios.Casos;
 
 public sealed class GestorCasos(
-    FixaDbContext db, PlazoAtencion plazos, IAlmacenFotos almacen, ServicioNotificaciones avisos, ILogger<GestorCasos> log)
+    FixaDbContext db, PlazoAtencion plazos, IAlmacenFotos almacen, ServicioNotificaciones avisos, ILogger<GestorCasos> log,
+    IOptions<ReglasOptions> reglas, ValidadorFoto validador)
 {
-    public const int DiasParaRevision = 15;
+    private int DiasParaRevision => reglas.Value.DiasParaRevision;
 
     private static readonly EstadoCaso[] cambiosDirectos = [EstadoCaso.EnRevision, EstadoCaso.Rechazada];
 
@@ -34,7 +38,7 @@ public sealed class GestorCasos(
             if (estado is not (EstadoCaso.Recibida or EstadoCaso.EnRevision or EstadoCaso.Asignada))
                 throw new ReglaNegocioException("La categoría solo se corrige antes de programar el trabajo.");
 
-            var nueva = await db.Categorias.AsNoTracking().FirstOrDefaultAsync(c => c.Codigo == codigo.ABd() && c.Activa, cancelacion)
+            var nueva = await CategoriasDisponibles.Activas(db).FirstOrDefaultAsync(c => c.Codigo == codigo.ABd(), cancelacion)
                 ?? throw new ReglaNegocioException("La categoría no existe.");
             if (nueva.Id == caso.CategoriaId)
                 throw new ReglaNegocioException("El caso ya tiene esa categoría.");
@@ -208,7 +212,7 @@ public sealed class GestorCasos(
             throw new ReglaNegocioException("Primero inicia la atención del caso.");
         if (tipo == TipoEvidencia.ActaTecnica && string.IsNullOrWhiteSpace(descripcion))
             throw new ReglaNegocioException("Explica por qué se adjunta un acta técnica en lugar de una foto del trabajo.");
-        ValidadorFoto.Validar(fotos, obligatoria: true);
+        validador.Validar(fotos, obligatoria: true);
 
         var guardadas = new List<FotoGuardada>();
         foreach (var foto in fotos)

@@ -3,6 +3,7 @@ using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
 using Fixa.Api.Modelos.Entidades;
+using Fixa.Api.Servicios.Reportes.Categorias;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -15,7 +16,7 @@ public sealed class ConsultaIndicadores(FixaDbContext db, IOptions<PaginacionOpt
 
     public async Task<IndicadoresSalida> ResumenAsync(FiltroIndicadores filtro, long? unidadId, CancellationToken cancelacion)
     {
-        var (casos, desde, hasta) = Filtrar(filtro, unidadId);
+        var (casos, desde, hasta) = await FiltrarAsync(filtro, unidadId, cancelacion);
         var cerrada = EstadoCaso.Cerrada.ABd();
 
         var totales = await casos.GroupBy(_ => 1).Select(g => new
@@ -56,7 +57,7 @@ public sealed class ConsultaIndicadores(FixaDbContext db, IOptions<PaginacionOpt
 
     public async Task<MapaSalida> MapaAsync(FiltroIndicadores filtro, long? unidadId, bool publico, CancellationToken cancelacion)
     {
-        var (casos, _, _) = Filtrar(filtro, unidadId);
+        var (casos, _, _) = await FiltrarAsync(filtro, unidadId, cancelacion);
         if (publico)
             casos = casos.Where(c => !ocultosAlPublico.Contains(c.Estado));
 
@@ -81,7 +82,7 @@ public sealed class ConsultaIndicadores(FixaDbContext db, IOptions<PaginacionOpt
                 : new PropiedadesPanel(p.Id, p.categoria, p.Estado, p.Prioridad, p.Vencido))).ToList());
     }
 
-    private (IQueryable<Caso> Casos, DateOnly Desde, DateOnly Hasta) Filtrar(FiltroIndicadores filtro, long? unidadId)
+    private async Task<(IQueryable<Caso> Casos, DateOnly Desde, DateOnly Hasta)> FiltrarAsync(FiltroIndicadores filtro, long? unidadId, CancellationToken cancelacion)
     {
         var opciones = paginacion.Value;
         var hasta = filtro.Hasta ?? HoraBolivia.Hoy();
@@ -104,7 +105,7 @@ public sealed class ConsultaIndicadores(FixaDbContext db, IOptions<PaginacionOpt
         if (filtro.Categoria is not null)
         {
             if (!ValoresBd.TryDesdeBd<CodigoCategoria>(filtro.Categoria, out var categoria))
-                throw new ReglaNegocioException("La categoría debe ser bache, alumbrado o residuos.");
+                throw new ReglaNegocioException(await CategoriasDisponibles.MensajeAsync(db, cancelacion));
             var codigo = categoria.ABd();
             casos = casos.Where(c => c.Categoria.Codigo == codigo);
         }

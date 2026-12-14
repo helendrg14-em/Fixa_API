@@ -50,8 +50,15 @@ public sealed class ServicioAutenticacion
     public bool PuedeEntrar(Usuario usuario) =>
         usuario.Activo
         && !usuario.DebeRegistrarPassword
-        && ValoresBd.TryDesdeBd<TipoUsuario>(usuario.Rol, out var rol)
-        && rol != TipoUsuario.Operador;
+        && usuario.Rol is Roles.Administrador or Roles.Supervisor or Roles.Tecnico;
+
+    public bool RolVigente(ClaimsPrincipal principal, Usuario usuario)
+    {
+        var roles = principal.FindAll(ClaimTypes.Role).Take(2).ToArray();
+        return PuedeEntrar(usuario)
+            && roles is { Length: 1 }
+            && string.Equals(roles[0].Value, usuario.Rol, StringComparison.Ordinal);
+    }
 
     public (string Token, DateTime Expira) CrearToken(Usuario usuario)
     {

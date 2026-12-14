@@ -13,10 +13,12 @@ public sealed class IdentidadJwtPruebas(EntornoPruebas entorno) : PruebaApi(ento
 {
     private const string Ruta = "/api/v1/panel/auth/yo";
 
-    private HttpClient ConToken(string? id, string rol = Roles.Supervisor, DateTime? expira = null,
+    private HttpClient ConToken(string? id, string? rol = Roles.Supervisor, DateTime? expira = null,
         params Claim[] extras)
     {
-        var claims = new List<Claim> { new("role", rol), new("unique_name", "Funcionario de prueba") };
+        var claims = new List<Claim> { new("unique_name", "Funcionario de prueba") };
+        if (rol is not null)
+            claims.Add(new Claim("role", rol));
         if (id is not null)
             claims.Add(new Claim(JwtRegisteredClaimNames.Sub, id));
         claims.AddRange(extras);
@@ -64,6 +66,71 @@ public sealed class IdentidadJwtPruebas(EntornoPruebas entorno) : PruebaApi(ento
         using var cliente = ConToken(id.ToString(CultureInfo.InvariantCulture));
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await cliente.GetAsync(Ruta)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(Usuarios.Administrador, Roles.Administrador)]
+    [InlineData(Usuarios.SupervisorVialidad, Roles.Supervisor)]
+    [InlineData(Usuarios.TecnicoCuadrillaA, Roles.Tecnico)]
+    public async Task Token_con_claims_del_panel_y_rol_vigente_funciona(string correo, string rol)
+    {
+        using var cliente = ConToken((await IdAsync(correo)).ToString(CultureInfo.InvariantCulture), rol);
+        var respuesta = await cliente.GetAsync(Ruta);
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        Assert.Equal(rol, (await respuesta.Content.ReadFromJsonAsync<Fixa.Api.Dtos.UsuarioActual>())!.Rol);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("desconocido")]
+    [InlineData(Roles.Administrador)]
+    [InlineData(Roles.Tecnico)]
+    public async Task Token_con_rol_ausente_inexistente_o_distinto_de_la_cuenta_devuelve_401(string? rol)
+    {
+        using var cliente = ConToken((await IdAsync(Usuarios.SupervisorVialidad)).ToString(CultureInfo.InvariantCulture), rol);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await cliente.GetAsync(Ruta)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Administrador_que_pasa_a_tecnico_no_conserva_privilegios_del_token_anterior()
+    {
+        var correo = $"rol.cambiado.{Guid.NewGuid():N}@pruebas.fixa";
+        var id = await Entorno.CrearUsuarioAsync(correo, Roles.Administrador, unidad: null, cuadrilla: null);
+        using var anterior = await ComoAsync(correo);
+        Assert.Equal(HttpStatusCode.OK, (await anterior.GetAsync("/api/v1/panel/casos")).StatusCode);
+
+        await Entorno.EjecutarAsync("UPDATE usuarios SET rol = 'tecnico', unidad_id = 1, cuadrilla_id = 1 WHERE id = $1", id);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anterior.GetAsync("/api/v1/panel/casos")).StatusCode);
+        using var nuevo = ConToken(id.ToString(CultureInfo.InvariantCulture), Roles.Tecnico);
+        Assert.Equal(HttpStatusCode.OK, (await nuevo.GetAsync("/api/v1/panel/ordenes")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await nuevo.GetAsync("/api/v1/panel/casos")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Un_token_con_roles_ambiguos_se_rechaza()
+    {
+        using var cliente = ConToken((await IdAsync(Usuarios.SupervisorVialidad)).ToString(CultureInfo.InvariantCulture),
+            Roles.Supervisor, null, new Claim("role", Roles.Administrador));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await cliente.GetAsync(Ruta)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Supervisor_reasignado_solo_consulta_su_unidad_vigente()
+    {
+        var correo = $"unidad.cambiada.{Guid.NewGuid():N}@pruebas.fixa";
+        var id = await Entorno.CrearUsuarioAsync(correo, Roles.Supervisor, unidad: 1, cuadrilla: null);
+        using var cliente = await ComoAsync(correo);
+        var vialidad = await RegistrarReporteAsync("bache");
+        var alumbrado = await RegistrarReporteAsync("alumbrado");
+
+        Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync($"/api/v1/panel/casos/{vialidad.CasoId}")).StatusCode);
+        await Entorno.EjecutarAsync("UPDATE usuarios SET unidad_id = 2 WHERE id = $1", id);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await cliente.GetAsync($"/api/v1/panel/casos/{vialidad.CasoId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await cliente.GetAsync($"/api/v1/panel/casos/{alumbrado.CasoId}")).StatusCode);
     }
 
     [Fact]

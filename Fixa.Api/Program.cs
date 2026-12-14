@@ -43,7 +43,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 var usuario = await db.Usuarios.AsNoTracking()
                     .FirstOrDefaultAsync(u => u.Id == id, contexto.HttpContext.RequestAborted);
                 if (usuario is null || !autenticacion.PuedeEntrar(usuario))
+                {
                     contexto.Fail("Cuenta sin acceso.");
+                    return;
+                }
+                if (!autenticacion.RolVigente(contexto.Principal!, usuario))
+                    contexto.Fail("El rol del token ya no es válido.");
             },
         };
     });

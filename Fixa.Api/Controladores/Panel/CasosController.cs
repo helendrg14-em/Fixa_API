@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Fixa.Api.Configuracion;
 using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
@@ -7,6 +8,7 @@ using Fixa.Api.Servicios.Casos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Fixa.Api.Controladores.Panel;
 
@@ -15,9 +17,9 @@ namespace Fixa.Api.Controladores.Panel;
 [Route("api/v1/panel/casos")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
-public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencimientos vencimientos, ConsultaDuplicados duplicados) : ControllerBase
+public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencimientos vencimientos,
+    ConsultaDuplicados duplicados, IOptions<PaginacionOptions> paginacion) : ControllerBase
 {
-    private const int TamanoPagina = 20;
 
     private long SupervisorId => ServicioAutenticacion.Instancia.IdUsuario(User);
 
@@ -44,9 +46,10 @@ public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencim
             consulta = consulta.Where(c => c.Estado == filtro.ABd());
         }
 
+        var tamanoPagina = paginacion.Value.TamanoPaginaCasos;
         var casos = await consulta
             .OrderByDescending(c => c.Vencido).ThenBy(c => c.FechaObjetivo).ThenBy(c => c.Id)
-            .Skip((pagina - 1) * TamanoPagina).Take(TamanoPagina)
+            .Skip((pagina - 1) * tamanoPagina).Take(tamanoPagina)
             .Select(c => new CasoResumen(c.Id, c.Estado, c.Prioridad, c.Categoria.Nombre, c.FechaCreacion, c.FechaObjetivo, c.Vencido, c.Reportes.Count))
             .ToListAsync(cancelacion);
         return casos;

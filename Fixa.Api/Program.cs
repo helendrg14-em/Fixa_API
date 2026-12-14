@@ -1,3 +1,4 @@
+using Fixa.Api.Configuracion;
 using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
 using Fixa.Api.Seguridad;
@@ -59,6 +60,7 @@ builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 
 builder.Services.AddCorsFixa(builder.Configuration);
+PaginacionOptions.Registrar(builder.Services, builder.Configuration);
 
 builder.Services.AddServiciosExternos();
 builder.Services.AddScoped<PlazoAtencion>();

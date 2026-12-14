@@ -1,14 +1,15 @@
+using Fixa.Api.Configuracion;
 using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
 using Fixa.Api.Modelos.Entidades;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Fixa.Api.Servicios.Indicadores;
 
-public sealed class ConsultaIndicadores(FixaDbContext db)
+public sealed class ConsultaIndicadores(FixaDbContext db, IOptions<PaginacionOptions> paginacion)
 {
-    private const int DiasPorDefecto = 30, DiasMaximos = 366, PuntosMaximos = 5000;
 
     private static readonly string[] ocultosAlPublico = [EstadoCaso.Rechazada.ABd(), EstadoCaso.Duplicada.ABd()];
 
@@ -67,7 +68,7 @@ public sealed class ConsultaIndicadores(FixaDbContext db)
                 foto = r.FotosReporte.OrderBy(f => f.Id).Select(f => f.Url).FirstOrDefault(),
             }))
             .OrderByDescending(p => p.FechaCreacion)
-            .Take(PuntosMaximos)
+            .Take(paginacion.Value.MaximoPuntosMapa)
             .ToListAsync(cancelacion);
 
         return new MapaSalida("FeatureCollection", puntos.Select(p => new PuntoMapa(
@@ -82,12 +83,15 @@ public sealed class ConsultaIndicadores(FixaDbContext db)
 
     private (IQueryable<Caso> Casos, DateOnly Desde, DateOnly Hasta) Filtrar(FiltroIndicadores filtro, long? unidadId)
     {
+        var opciones = paginacion.Value;
         var hasta = filtro.Hasta ?? HoraBolivia.Hoy();
-        var desde = filtro.Desde ?? hasta.AddDays(-(DiasPorDefecto - 1));
+        if (hasta == DateOnly.MaxValue || (filtro.Desde is null && hasta.DayNumber < opciones.DiasIndicadoresPorDefecto - 1))
+            throw new ReglaNegocioException("El periodo indicado no es válido.");
+        var desde = filtro.Desde ?? hasta.AddDays(-(opciones.DiasIndicadoresPorDefecto - 1));
         if (desde > hasta)
             throw new ReglaNegocioException("La fecha inicial no puede ser posterior a la final.");
-        if (hasta.DayNumber - desde.DayNumber >= DiasMaximos)
-            throw new ReglaNegocioException("El periodo máximo es de un año.");
+        if (hasta.DayNumber - desde.DayNumber >= opciones.DiasIndicadoresMaximo)
+            throw new ReglaNegocioException($"El periodo máximo es de {opciones.DiasIndicadoresMaximo} días.");
 
         var inicio = desde.ToDateTime(TimeOnly.MinValue);
         var fin = hasta.AddDays(1).ToDateTime(TimeOnly.MinValue);

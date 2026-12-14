@@ -1,16 +1,17 @@
+using Fixa.Api.Configuracion;
 using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
 using Fixa.Api.Servicios.Reportes.Categorias;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Fixa.Api.Servicios.Reportes;
 
 public sealed record CasoCercanoFila(long CasoId, string Estado, DateTime FechaCreacion, string TipoIncidencia, double DistanciaMetros, int Reportes, string? Foto);
 
-public sealed class ConsultaCasosCercanos(FixaDbContext db)
+public sealed class ConsultaCasosCercanos(FixaDbContext db, IOptions<PaginacionOptions> paginacion)
 {
-    private const int MaximoResultados = 10;
 
     public async Task<List<CasoCercanoPublico>> BuscarAsync(FiltroCercanos filtro, CancellationToken cancelacion)
     {
@@ -45,7 +46,7 @@ public sealed class ConsultaCasosCercanos(FixaDbContext db)
                              categoria.radio_cercania_m)
             GROUP BY caso.id
             ORDER BY "DistanciaMetros", caso.id
-            LIMIT {MaximoResultados}
+            LIMIT {paginacion.Value.MaximoCercanosPublico}
             """).ToListAsync(cancelacion);
 
         var tiposDeLaCategoria = CreadorCategoria.Para(categoria).Tipos();

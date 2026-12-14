@@ -62,7 +62,11 @@ builder.Services.AddProxyDeConfianza(builder.Configuration);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ManejadorErrores>();
 ValidacionEnEspanol.AddControllersEnEspanol(builder.Services);
-builder.Services.AddOpenApi(openApi => openApi.AddDocumentTransformer<TokenEnOpenApi>());
+builder.Services.AddOpenApi(openApi =>
+{
+    openApi.AddDocumentTransformer<TokenEnOpenApi>();
+    openApi.AddOperationTransformer<TokenEnOpenApi>();
+});
 
 var app = builder.Build();
 

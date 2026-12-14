@@ -32,10 +32,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         {
             OnTokenValidated = async contexto =>
             {
+                var autenticacion = ServicioAutenticacion.Instancia;
+                if (!autenticacion.TryIdUsuario(contexto.Principal, out var id))
+                {
+                    contexto.Fail("Identidad del token no válida.");
+                    return;
+                }
+
                 var db = contexto.HttpContext.RequestServices.GetRequiredService<FixaDbContext>();
-                var id = ServicioAutenticacion.Instancia.IdUsuario(contexto.Principal!);
-                var usuario = await db.Usuarios.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id);
-                if (usuario is null || !ServicioAutenticacion.Instancia.PuedeEntrar(usuario))
+                var usuario = await db.Usuarios.AsNoTracking()
+                    .FirstOrDefaultAsync(u => u.Id == id, contexto.HttpContext.RequestAborted);
+                if (usuario is null || !autenticacion.PuedeEntrar(usuario))
                     contexto.Fail("Cuenta sin acceso.");
             },
         };

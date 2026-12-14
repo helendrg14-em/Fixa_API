@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -70,8 +71,17 @@ public sealed class ServicioAutenticacion
         return (new JwtSecurityTokenHandler().WriteToken(token), expira);
     }
 
+    public bool TryIdUsuario(ClaimsPrincipal? principal, out long id)
+    {
+        id = 0;
+        var identificadores = principal?.Claims
+            .Where(c => c.Type is ClaimTypes.NameIdentifier or JwtRegisteredClaimNames.Sub)
+            .Take(2).ToArray();
+        return identificadores is { Length: 1 }
+            && long.TryParse(identificadores[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out id)
+            && id > 0;
+    }
+
     public long IdUsuario(ClaimsPrincipal principal) =>
-        long.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier) ?? principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id)
-            ? id
-            : throw new UnauthorizedAccessException();
+        TryIdUsuario(principal, out var id) ? id : throw new IdentidadTokenInvalidaException();
 }

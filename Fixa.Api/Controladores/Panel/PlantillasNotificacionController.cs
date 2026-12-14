@@ -15,27 +15,18 @@ namespace Fixa.Api.Controladores.Panel;
 [Produces("application/json")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
-public sealed class PlantillasNotificacionController(FixaDbContext db) : ControllerBase
+public sealed class PlantillasNotificacionController(FixaDbContext db, GestorPlantillas gestor) : ControllerBase
 {
     [HttpGet]
     [EndpointSummary("Listar las plantillas de aviso")]
     [ProducesResponseType<List<PlantillaNotificacionSalida>>(StatusCodes.Status200OK)]
-    public async Task<List<PlantillaNotificacionSalida>> Listar(CancellationToken cancelacion) =>
-        await db.PlantillasNotificacion.AsNoTracking()
-            .OrderBy(p => p.Id)
-            .Select(p => new PlantillaNotificacionSalida(p.Id, p.Estado, p.Titulo, p.Cuerpo, p.Activa, p.FechaActualizacion))
-            .ToListAsync(cancelacion);
+    public Task<List<PlantillaNotificacionSalida>> Listar(CancellationToken cancelacion) => gestor.ListarAsync(cancelacion);
 
     [HttpGet("{id:long}")]
     [EndpointSummary("Consultar una plantilla de aviso por ID")]
     [ProducesResponseType<PlantillaNotificacionSalida>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<PlantillaNotificacionSalida> ObtenerPorId(long id, CancellationToken cancelacion) =>
-        await db.PlantillasNotificacion.AsNoTracking()
-            .Where(p => p.Id == id)
-            .Select(p => new PlantillaNotificacionSalida(p.Id, p.Estado, p.Titulo, p.Cuerpo, p.Activa, p.FechaActualizacion))
-            .FirstOrDefaultAsync(cancelacion)
-        ?? throw NoExiste();
+    public Task<PlantillaNotificacionSalida> ObtenerPorId(long id, CancellationToken cancelacion) => gestor.ObtenerPorIdAsync(id, cancelacion);
 
     [HttpPost]
     [EndpointSummary("Crear la plantilla de aviso de un estado")]

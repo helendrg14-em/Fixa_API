@@ -5,10 +5,18 @@ namespace Fixa.Api.Tests.Infraestructura;
 
 public sealed class FotosFalsas : IAlmacenFotos
 {
-    public Task<FotoGuardada> GuardarAsync(Stream contenido, CancellationToken cancelacion) =>
-        Task.FromResult(new FotoGuardada($"https://pruebas.fixa/{Guid.NewGuid():N}.webp", Guid.NewGuid().ToString("N")));
-
+    public Func<CancellationToken, Task>? AntesDeGuardar { get; set; }
+    public ConcurrentQueue<FotoGuardada> Guardadas { get; } = new();
     public ConcurrentQueue<string> Eliminadas { get; } = new();
+
+    public async Task<FotoGuardada> GuardarAsync(Stream contenido, CancellationToken cancelacion)
+    {
+        if (AntesDeGuardar is { } antes)
+            await antes(cancelacion);
+        var foto = new FotoGuardada($"https://pruebas.fixa/{Guid.NewGuid():N}.webp", Guid.NewGuid().ToString("N"));
+        Guardadas.Enqueue(foto);
+        return foto;
+    }
 
     public Task EliminarAsync(string publicId, CancellationToken cancelacion)
     {

@@ -32,7 +32,8 @@ public sealed class RegistroApoyo(FixaDbContext db, VerificadorClave claves)
         {
             return await GuardarAsync(apoyo, correo, token, cancelacion);
         }
-        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException error) when (error.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "reportes_clave_idempotencia_unique" })
         {
             db.ChangeTracker.Clear();
             return await BuscarExistenteAsync(apoyo.ClaveIdempotencia, cancelacion)

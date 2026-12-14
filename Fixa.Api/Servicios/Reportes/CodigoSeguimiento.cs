@@ -35,8 +35,10 @@ public static class CodigoSeguimiento
 
         var clave = NuevaClave();
         var hash = claves.HashVecino(clave);
-        await db.Reportes.Where(registro => registro.Id == reporte.Id)
+        var actualizados = await db.Reportes.Where(registro => registro.Id == reporte.Id)
             .ExecuteUpdateAsync(cambio => cambio.SetProperty(registro => registro.ClaveHash, hash), cancelacion);
+        if (actualizados != 1)
+            throw new ReglaNegocioException(ReporteEliminado);
         return new ReporteRegistrado(reporte.Codigo, clave, YaExistia: true);
     }
 

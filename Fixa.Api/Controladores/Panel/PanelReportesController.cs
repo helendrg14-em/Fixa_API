@@ -19,7 +19,7 @@ namespace Fixa.Api.Controladores.Panel;
 [Route("api/v1/panel/reportes")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
-public class PanelReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorCasos gestor, VerificadorClave claves, ValidadorFoto validador) : ControllerBase
+public class PanelReportesController(FixaDbContext db, CargaFotos carga, GestorCasos gestor, VerificadorClave claves, ValidadorFoto validador) : ControllerBase
 {
     [HttpPost]
     [Consumes("multipart/form-data")]
@@ -37,7 +37,7 @@ public class PanelReportesController(FixaDbContext db, IAlmacenFotos almacen, Ge
         var categoria = await CategoriasDisponibles.Activas(db).FirstOrDefaultAsync(c => c.Codigo == codigo, cancelacion)
             ?? throw new ReglaNegocioException("La categoría no existe.");
 
-        var resultado = await new ReporteBuilder(db, almacen, claves, validador, categoria, canal)
+        var resultado = await new ReporteBuilder(db, carga, claves, validador, categoria, canal)
             .EnUbicacion(solicitud.Latitud, solicitud.Longitud)
             .ConTipo(solicitud.TipoIncidencia)
             .ConDescripcion(solicitud.Descripcion)

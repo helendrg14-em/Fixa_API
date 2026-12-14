@@ -13,7 +13,7 @@ namespace Fixa.Api.Servicios.Reportes;
 
 public record ReporteRegistrado(string Codigo, string? Clave, bool YaExistia);
 
-public sealed class ReporteBuilder(FixaDbContext db, IAlmacenFotos almacen, VerificadorClave claves, ValidadorFoto validador, Categoria categoria, CanalOrigen canal)
+public sealed class ReporteBuilder(FixaDbContext db, CargaFotos carga, VerificadorClave claves, ValidadorFoto validador, Categoria categoria, CanalOrigen canal)
 {
     private double? latitud, longitud;
     private int? numeroLuminarias;
@@ -49,21 +49,21 @@ public sealed class ReporteBuilder(FixaDbContext db, IAlmacenFotos almacen, Veri
         var distritoId = await db.Distritos.Where(d => d.Limite.Contains(punto)).Select(d => (long?)d.Id).FirstOrDefaultAsync(cancelacion)
             ?? throw new ReglaNegocioException("La ubicación está fuera de los distritos que atiende FIXA.");
 
-        var guardadas = new List<FotoGuardada>();
-        foreach (var foto in fotos)
-        {
-            await using var contenido = foto.OpenReadStream();
-            guardadas.Add(await almacen.GuardarAsync(contenido, cancelacion));
-        }
+        var guardadas = await carga.GuardarAsync(fotos, cancelacion);
 
         try
         {
             return await GuardarAsync(punto, distritoId, guardadas, cancelacion);
         }
-        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException error)
         {
+            // SaveChanges falló antes del commit: estas fotos no quedaron vinculadas al reporte.
+            await carga.DescartarAsync(guardadas);
             db.ChangeTracker.Clear();
-            return await BuscarExistenteAsync(cancelacion) ?? throw new InvalidOperationException("No se pudo registrar el reporte.", error);
+            if (error.InnerException is PostgresException
+                { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "reportes_clave_idempotencia_unique" })
+                return await BuscarExistenteAsync(cancelacion) ?? throw new InvalidOperationException("No se pudo registrar el reporte.", error);
+            throw;
         }
     }
 

@@ -12,7 +12,7 @@ namespace Fixa.Api.Servicios.Casos;
 
 public sealed class GestorCasos(
     FixaDbContext db, PlazoAtencion plazos, IAlmacenFotos almacen, ServicioNotificaciones avisos, ILogger<GestorCasos> log,
-    IOptions<ReglasOptions> reglas, ValidadorFoto validador)
+    IOptions<ReglasOptions> reglas, ValidadorFoto validador, CargaFotos carga)
 {
     private int DiasParaRevision => reglas.Value.DiasParaRevision;
 
@@ -220,28 +220,30 @@ public sealed class GestorCasos(
             throw new ReglaNegocioException("Explica por qué se adjunta un acta técnica en lugar de una foto del trabajo.");
         validador.Validar(fotos, obligatoria: true);
 
-        var guardadas = new List<FotoGuardada>();
-        foreach (var foto in fotos)
+        var guardadas = await carga.GuardarAsync(fotos, cancelacion);
+        try
         {
-            await using var contenido = foto.OpenReadStream();
-            guardadas.Add(await almacen.GuardarAsync(contenido, cancelacion));
-        }
-
-        await EjecutarAsync(casoId, tecnicoId, DeSuCuadrilla(tecnicoId), cancelacion, async caso =>
-        {
-            if (await db.Intervenciones.AnyAsync(i => i.CasoId == caso.Id && i.EstadoValidacion == EstadoResolucion.Pendiente.ABd(), cancelacion))
-                throw new ReglaNegocioException("Ya hay una intervención esperando la validación del supervisor.");
-
-            db.Intervenciones.Add(new Intervencion
+            await EjecutarAsync(casoId, tecnicoId, DeSuCuadrilla(tecnicoId), cancelacion, async caso =>
             {
-                CasoId = caso.Id,
-                TecnicoId = tecnicoId,
-                TrabajoRealizado = trabajo,
-                EstadoValidacion = EstadoResolucion.Pendiente.ABd(),
-                Evidencias = guardadas.Select(f => new Evidencia { Tipo = tipo.ABd(), Url = f.Url, Descripcion = descripcion }).ToList(),
+                if (await db.Intervenciones.AnyAsync(i => i.CasoId == caso.Id && i.EstadoValidacion == EstadoResolucion.Pendiente.ABd(), cancelacion))
+                    throw new ReglaNegocioException("Ya hay una intervención esperando la validación del supervisor.");
+
+                db.Intervenciones.Add(new Intervencion
+                {
+                    CasoId = caso.Id,
+                    TecnicoId = tecnicoId,
+                    TrabajoRealizado = trabajo,
+                    EstadoValidacion = EstadoResolucion.Pendiente.ABd(),
+                    Evidencias = guardadas.Select(f => new Evidencia { Tipo = tipo.ABd(), Url = f.Url, Descripcion = descripcion }).ToList(),
+                });
+                return Transicion(caso, EstadoCaso.PendienteValidacion, TipoEvento.Intervencion, "Intervención registrada; espera la validación del supervisor.", null);
             });
-            return Transicion(caso, EstadoCaso.PendienteValidacion, TipoEvento.Intervencion, "Intervención registrada; espera la validación del supervisor.", null);
-        });
+        }
+        catch (Exception error) when (error is ReglaNegocioException or NoEncontradoException or DbUpdateException or UnauthorizedAccessException)
+        {
+            await carga.DescartarAsync(guardadas);
+            throw;
+        }
     }
 
     public async Task SolicitarRevisionAsync(long reporteId, string motivo, CancellationToken cancelacion)

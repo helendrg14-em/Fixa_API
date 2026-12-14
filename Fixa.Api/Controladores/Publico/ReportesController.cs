@@ -19,7 +19,7 @@ namespace Fixa.Api.Controladores.Publico;
 [ApiController]
 [AllowAnonymous]
 [Route("api/v1/publico")]
-public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorCasos gestor, VerificadorClave claves,
+public class ReportesController(FixaDbContext db, CargaFotos carga, GestorCasos gestor, VerificadorClave claves,
     ValidadorFoto validador, IOptions<ReglasOptions> reglas) : ControllerBase
 {
     [HttpPost("reportes")]
@@ -31,7 +31,7 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
         var categoria = await CategoriasDisponibles.Activas(db).FirstOrDefaultAsync(c => c.Codigo == codigo, cancelacion)
             ?? throw new ReglaNegocioException("La categoría no existe.");
 
-        var resultado = await new ReporteBuilder(db, almacen, claves, validador, categoria, CanalOrigen.AppMovil)
+        var resultado = await new ReporteBuilder(db, carga, claves, validador, categoria, CanalOrigen.AppMovil)
             .EnUbicacion(solicitud.Latitud, solicitud.Longitud)
             .ConTipo(solicitud.TipoIncidencia)
             .ConDescripcion(solicitud.Descripcion)

@@ -1,4 +1,6 @@
 using Fixa.Api.Dtos;
+using Fixa.Api.Servicios.Fotos;
+using Microsoft.Extensions.DependencyInjection;
 using Fixa.Api.Tests.Infraestructura;
 
 namespace Fixa.Api.Tests.Registro;
@@ -35,9 +37,28 @@ public sealed class PersistenciaIdempotenciaPruebas(EntornoPruebas entorno) : Pr
         var datos = FormularioValido();
         using var clienteA = Anonimo();
         using var clienteB = Anonimo();
-        var respuestas = await Task.WhenAll(
-            clienteA.PostAsync("/api/v1/publico/reportes", Multipart(datos, FotoJpg)),
-            clienteB.PostAsync("/api/v1/publico/reportes", Multipart(datos, FotoJpg)));
+        var almacen = (FotosFalsas)Entorno.Api.Services.GetRequiredService<IAlmacenFotos>();
+        var guardadasAntes = almacen.Guardadas.Select(f => f.PublicId).ToHashSet();
+        var ambas = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var llegadas = 0;
+        almacen.AntesDeGuardar = async cancelacion =>
+        {
+            if (Interlocked.Increment(ref llegadas) == 2)
+                ambas.TrySetResult(true);
+            await ambas.Task.WaitAsync(TimeSpan.FromSeconds(15), cancelacion);
+        };
+
+        HttpResponseMessage[] respuestas;
+        try
+        {
+            respuestas = await Task.WhenAll(
+                clienteA.PostAsync("/api/v1/publico/reportes", Multipart(datos, FotoJpg)),
+                clienteB.PostAsync("/api/v1/publico/reportes", Multipart(datos, FotoJpg)));
+        }
+        finally
+        {
+            almacen.AntesDeGuardar = null;
+        }
 
         Assert.Single(respuestas, r => r.StatusCode == HttpStatusCode.Created);
         Assert.Single(respuestas, r => r.StatusCode == HttpStatusCode.OK);
@@ -49,6 +70,12 @@ public sealed class PersistenciaIdempotenciaPruebas(EntornoPruebas entorno) : Pr
         Assert.Equal(1L, await Entorno.EscalarAsync<long>("SELECT count(*) FROM casos WHERE id = $1", casoId));
         Assert.Equal(1L, await Entorno.EscalarAsync<long>("SELECT count(*) FROM fotos_reporte f JOIN reportes r ON r.id = f.reporte_id WHERE r.codigo = $1", a.Codigo));
         Assert.Equal(1L, await Entorno.EscalarAsync<long>("SELECT count(*) FROM eventos_historial WHERE caso_id = $1 AND tipo = 'registro'", casoId));
+        var fotosNuevas = almacen.Guardadas.Where(f => !guardadasAntes.Contains(f.PublicId)).ToArray();
+        Assert.Equal(2, fotosNuevas.Length);
+        var persistida = await Entorno.EscalarAsync<string>(
+            "SELECT f.public_id FROM fotos_reporte f JOIN reportes r ON r.id = f.reporte_id WHERE r.codigo = $1", a.Codigo);
+        Assert.DoesNotContain(persistida!, almacen.Eliminadas);
+        Assert.All(fotosNuevas.Where(f => f.PublicId != persistida), f => Assert.Contains(f.PublicId, almacen.Eliminadas));
 
         var vigente = await Entorno.EscalarAsync<string>("SELECT clave_hash FROM reportes WHERE codigo = $1", a.Codigo);
         Assert.True(BCrypt.Net.BCrypt.Verify(a.Clave!, vigente!) || BCrypt.Net.BCrypt.Verify(b.Clave!, vigente!));

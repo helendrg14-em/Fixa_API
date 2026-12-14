@@ -71,7 +71,7 @@ builder.Services.AddScoped<GestorCuadrillas>();
 builder.Services.AddScoped<ControlVencimientos>();
 builder.Services.AddScoped<ConsultaIndicadores>();
 builder.Services.AddHostedService<VigilanteVencimientos>();
-builder.Services.AddLimitesDePeticiones();
+builder.Services.AddLimitesDePeticiones(builder.Configuration);
 builder.Services.AddProxyDeConfianza(builder.Configuration);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ManejadorErrores>();

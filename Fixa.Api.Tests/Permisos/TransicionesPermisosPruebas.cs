@@ -15,6 +15,8 @@ public sealed class TransicionesPermisosPruebas(EntornoPruebas entorno) : Prueba
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await supervisor.PatchAsJsonAsync(
             $"/api/v1/panel/casos/{caso}/estado", new { estado = "cerrada" })).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await supervisor.PatchAsJsonAsync(
+            $"/api/v1/panel/casos/{caso}/estado", new { estado = "recibida, en_revision" })).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await supervisor.PatchAsJsonAsync(
             $"/api/v1/panel/casos/{caso}/prioridad", new { prioridad = "alta", justificacion = "Motivo de prueba suficiente." })).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await supervisor.PostAsJsonAsync(
             $"/api/v1/panel/casos/{caso}/programaciones", new { cuadrillaId = 1, fecha = HoraBolivia.Hoy() })).StatusCode);

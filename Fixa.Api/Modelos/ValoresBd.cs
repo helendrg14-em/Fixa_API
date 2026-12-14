@@ -15,7 +15,7 @@ public static partial class ValoresBd
     public static bool TryDesdeBd<T>(string? valor, out T resultado) where T : struct, Enum
     {
         resultado = default;
-        if (string.IsNullOrWhiteSpace(valor) || valor.Any(char.IsDigit))
+        if (string.IsNullOrWhiteSpace(valor) || valor.Any(char.IsDigit) || valor.Contains(','))
             return false;
         return Enum.TryParse(valor.Replace("_", ""), ignoreCase: true, out resultado) && Enum.IsDefined(resultado);
     }

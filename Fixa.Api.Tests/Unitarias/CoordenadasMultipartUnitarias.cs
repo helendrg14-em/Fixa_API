@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ApiExplorer;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -58,6 +60,25 @@ public sealed class CoordenadasMultipartUnitarias
         using var respuesta = await cliente.PostAsync($"/__pruebas/coordenadas/{registro}", formulario);
         if ((int)respuesta.StatusCode != estado)
             Assert.Fail($"Se esperaba HTTP {estado}. HTTP {(int)respuesta.StatusCode}. Cuerpo: {await respuesta.Content.ReadAsStringAsync()}");
+    }
+
+    [Fact]
+    public async Task Las_coordenadas_conservan_la_fuente_de_formulario_de_ambos_contratos()
+    {
+        await using var aplicacion = await CrearAplicacionAsync("es-BO", new CapturaCoordenadas());
+        var explorador = aplicacion.Services.GetRequiredService<IApiDescriptionGroupCollectionProvider>();
+        var registros = explorador.ApiDescriptionGroups.Items.SelectMany(grupo => grupo.Items)
+            .Where(api => api.RelativePath?.StartsWith("__pruebas/coordenadas/") == true)
+            .ToArray();
+        Assert.Equal(2, registros.Length);
+
+        Assert.All(registros, registro =>
+        {
+            var latitud = Assert.Single(registro.ParameterDescriptions, parametro => parametro.Name == "Latitud");
+            var longitud = Assert.Single(registro.ParameterDescriptions, parametro => parametro.Name == "Longitud");
+            Assert.Equal(BindingSource.Form, latitud.Source);
+            Assert.Equal(BindingSource.Form, longitud.Source);
+        });
     }
 
     private static async Task<WebApplication> CrearAplicacionAsync(string cultura, CapturaCoordenadas captura)

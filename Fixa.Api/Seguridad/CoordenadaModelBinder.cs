@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Fixa.Api.Seguridad;
@@ -37,5 +38,15 @@ public sealed class CoordenadaModelBinder : IModelBinder
             contexto.ModelState.TryAddModelError(contexto.ModelName, "La coordenada debe ser un número decimal sin separadores de miles.");
 
         return Task.CompletedTask;
+    }
+}
+
+// Conserva la fuente del contrato HTTP en ApiExplorer: las coordenadas son campos del formulario.
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class CoordenadaFormularioAttribute : ModelBinderAttribute
+{
+    public CoordenadaFormularioAttribute() : base(typeof(CoordenadaModelBinder))
+    {
+        BindingSource = Microsoft.AspNetCore.Mvc.ModelBinding.BindingSource.Form;
     }
 }

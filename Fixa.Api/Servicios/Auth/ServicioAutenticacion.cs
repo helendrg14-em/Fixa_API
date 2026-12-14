@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using Fixa.Api.Configuracion;
 using Fixa.Api.Modelos;
 using Fixa.Api.Modelos.Entidades;
 using Fixa.Api.Seguridad;
@@ -15,17 +16,21 @@ public sealed class ServicioAutenticacion
 
     public static ServicioAutenticacion Instancia => instancia.Value;
 
-    public static readonly TimeSpan DuracionSesion = TimeSpan.FromMinutes(15);
-
+    private TimeSpan duracionSesion;
     private SymmetricSecurityKey? clave;
+    private VerificadorClave? verificador;
 
     private ServicioAutenticacion() { }
 
-    public void Configurar(string? claveSecreta)
+    public void Configurar(string? claveSecreta, JwtOptions opciones, VerificadorClave claves)
     {
         if (claveSecreta is null || Encoding.UTF8.GetByteCount(claveSecreta) < 32)
             throw new InvalidOperationException("Jwt:Clave debe tener al menos 32 caracteres.");
+        if (opciones.DuracionMinutos is < 1 or > 15)
+            throw new InvalidOperationException("Jwt:DuracionMinutos debe estar entre 1 y 15.");
         clave = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(claveSecreta));
+        duracionSesion = TimeSpan.FromMinutes(opciones.DuracionMinutos);
+        verificador = claves;
     }
 
     public SymmetricSecurityKey Clave =>
@@ -36,6 +41,8 @@ public sealed class ServicioAutenticacion
         ValidateIssuer = false,
         ValidateAudience = false,
         ValidateIssuerSigningKey = true,
+        RequireSignedTokens = true,
+        ValidateLifetime = true,
         IssuerSigningKey = Clave,
         ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
         RequireExpirationTime = true,
@@ -45,7 +52,8 @@ public sealed class ServicioAutenticacion
     public string NormalizarCorreo(string correo) => correo.Trim().ToLowerInvariant();
 
     public bool Credenciales(Usuario? usuario, string password) =>
-        VerificadorClave.Verificar(password, usuario?.PasswordHash);
+        (verificador ?? throw new InvalidOperationException("Falta configurar la autenticación."))
+            .VerificarInstitucional(password, usuario?.PasswordHash);
 
     public bool PuedeEntrar(Usuario usuario) =>
         usuario.Activo
@@ -62,7 +70,7 @@ public sealed class ServicioAutenticacion
 
     public (string Token, DateTime Expira) CrearToken(Usuario usuario)
     {
-        var expira = DateTime.UtcNow.Add(DuracionSesion);
+        var expira = DateTime.UtcNow.Add(duracionSesion);
         var datos = new[]
         {
             new Claim(JwtRegisteredClaimNames.Sub, usuario.Id.ToString()),

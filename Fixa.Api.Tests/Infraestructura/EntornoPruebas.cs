@@ -1,3 +1,4 @@
+using Fixa.Api.Configuracion;
 using Fixa.Api.Seguridad;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
@@ -79,7 +80,7 @@ public sealed class EntornoPruebas : IAsyncLifetime
             INSERT INTO usuarios (rol, nombres, apellidos, correo, password_hash, activo, debe_registrar_password, unidad_id, cuadrilla_id)
             VALUES ($1, 'Prueba', $2, $3, $4, $5, false, $6, $7) RETURNING id
             """,
-            rol, rol, correo, VerificadorClave.Hash(Password), activo, (object?)unidad ?? DBNull.Value, (object?)cuadrilla ?? DBNull.Value);
+            rol, rol, correo, VerificadorClave.Hash(Password, new SeguridadOptions().CostoBcrypt), activo, (object?)unidad ?? DBNull.Value, (object?)cuadrilla ?? DBNull.Value);
 
     private async Task CrearUsuariosAsync()
     {

@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,7 +25,9 @@ builder.Services.AddDbContextPool<FixaDbContext>(opciones => opciones
     .ConfigureWarnings(avisos => avisos.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning))
     .AddInterceptors(new ZonaHorariaBolivia()));
 
-ServicioAutenticacion.Instancia.Configurar(builder.Configuration["Jwt:Clave"]);
+JwtOptions.Registrar(builder.Services, builder.Configuration);
+SeguridadOptions.Registrar(builder.Services, builder.Configuration);
+builder.Services.AddSingleton<VerificadorClave>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(opciones =>
@@ -79,6 +82,14 @@ ValidacionEnEspanol.AddControllersEnEspanol(builder.Services);
 builder.Services.AddOpenApi(openApi => openApi.AddDocumentTransformer<TokenEnOpenApi>());
 
 var app = builder.Build();
+
+// Valida la configuración antes de que la API aplique migraciones.
+var jwt = app.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
+var verificador = app.Services.GetRequiredService<VerificadorClave>();
+_ = app.Services.GetRequiredService<IOptions<PaginacionOptions>>().Value;
+_ = app.Services.GetRequiredService<IOptions<LimitesOptions>>().Value;
+ServicioAutenticacion.Instancia.Configurar(app.Configuration["Jwt:Clave"], jwt, verificador);
+verificador.PrepararRellenos();
 
 using (var alcance = app.Services.CreateScope())
     alcance.ServiceProvider.GetRequiredService<FixaDbContext>().Database.Migrate();

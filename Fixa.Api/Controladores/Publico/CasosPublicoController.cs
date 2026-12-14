@@ -11,7 +11,7 @@ namespace Fixa.Api.Controladores.Publico;
 [ApiController]
 [AllowAnonymous]
 [Route("api/v1/publico/casos")]
-public class CasosPublicoController(FixaDbContext db, ConsultaCasosCercanos cercanos) : ControllerBase
+public class CasosPublicoController(FixaDbContext db, ConsultaCasosCercanos cercanos, VerificadorClave claves) : ControllerBase
 {
     [HttpGet("cercanos")]
     [EnableRateLimiting(Limites.Mapa)]
@@ -22,7 +22,7 @@ public class CasosPublicoController(FixaDbContext db, ConsultaCasosCercanos cerc
     [EnableRateLimiting(Limites.Registro)]
     public async Task<IActionResult> Apoyar(long casoId, SolicitudApoyo solicitud, CancellationToken cancelacion)
     {
-        var resultado = await new RegistroApoyo(db).RegistrarAsync(new DatosApoyo(
+        var resultado = await new RegistroApoyo(db, claves).RegistrarAsync(new DatosApoyo(
             casoId,
             solicitud.Latitud!.Value,
             solicitud.Longitud!.Value,

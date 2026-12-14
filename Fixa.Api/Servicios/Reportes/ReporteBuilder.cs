@@ -13,7 +13,7 @@ namespace Fixa.Api.Servicios.Reportes;
 
 public record ReporteRegistrado(string Codigo, string? Clave, bool YaExistia);
 
-public sealed class ReporteBuilder(FixaDbContext db, IAlmacenFotos almacen, Categoria categoria, CanalOrigen canal)
+public sealed class ReporteBuilder(FixaDbContext db, IAlmacenFotos almacen, VerificadorClave claves, Categoria categoria, CanalOrigen canal)
 {
     private double? latitud, longitud;
     private int? numeroLuminarias;
@@ -89,7 +89,7 @@ public sealed class ReporteBuilder(FixaDbContext db, IAlmacenFotos almacen, Cate
     }
 
     private Task<ReporteRegistrado?> BuscarExistenteAsync(CancellationToken cancelacion) =>
-        CodigoSeguimiento.YaRegistradoAsync(db, claveIdempotencia, cancelacion);
+        CodigoSeguimiento.YaRegistradoAsync(db, claves, claveIdempotencia, cancelacion);
 
     private async Task<ReporteRegistrado> GuardarAsync(Point punto, long distritoId, List<FotoGuardada> guardadas, CancellationToken cancelacion)
     {
@@ -108,7 +108,7 @@ public sealed class ReporteBuilder(FixaDbContext db, IAlmacenFotos almacen, Cate
             Caso = caso,
             DistritoId = distritoId,
             Codigo = await CodigoSeguimiento.SiguienteAsync(db, cancelacion),
-            ClaveHash = VerificadorClave.Hash(clave, VerificadorClave.CostoClaveVecino),
+            ClaveHash = claves.HashVecino(clave),
             Descripcion = descripcion!,
             CanalOrigen = canal.ABd(),
             TipoIncidencia = tipo!,

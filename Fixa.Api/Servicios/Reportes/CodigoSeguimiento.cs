@@ -20,7 +20,7 @@ public static class CodigoSeguimiento
 
     public static string NuevaClave() => RandomNumberGenerator.GetString(AlfabetoClave, LargoClave);
 
-    public static async Task<ReporteRegistrado?> YaRegistradoAsync(FixaDbContext db, string? claveIdempotencia, CancellationToken cancelacion)
+    public static async Task<ReporteRegistrado?> YaRegistradoAsync(FixaDbContext db, VerificadorClave claves, string? claveIdempotencia, CancellationToken cancelacion)
     {
         var reporte = await db.Reportes.IgnoreQueryFilters().AsNoTracking()
             .Where(registro => registro.ClaveIdempotencia == claveIdempotencia)
@@ -34,7 +34,7 @@ public static class CodigoSeguimiento
             return new ReporteRegistrado(reporte.Codigo, Clave: null, YaExistia: true);
 
         var clave = NuevaClave();
-        var hash = VerificadorClave.Hash(clave, VerificadorClave.CostoClaveVecino);
+        var hash = claves.HashVecino(clave);
         await db.Reportes.Where(registro => registro.Id == reporte.Id)
             .ExecuteUpdateAsync(cambio => cambio.SetProperty(registro => registro.ClaveHash, hash), cancelacion);
         return new ReporteRegistrado(reporte.Codigo, clave, YaExistia: true);

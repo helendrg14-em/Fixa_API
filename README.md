@@ -15,7 +15,9 @@ Fixa.Api/
 │   ├── Publico/       lo que usa la app del vecino, sin cuenta
 │   └── Panel/         lo que usa la web de los funcionarios, con token y rol
 ├── Dtos/              objetos de entrada y de salida de cada módulo
-├── Servicios/         reglas del negocio: Auth, Casos, Reportes, Indicadores, Notificaciones y Fotos
+├── Servicios/         reglas y consultas: Auth, Casos, Cuadrillas, Reportes, Indicadores,
+│                      Notificaciones y Fotos
+├── Configuracion/      Options tipadas y validadas al iniciar
 ├── Modelos/           entidades (una por tabla), estados, roles y errores
 ├── Datos/             FixaDbContext
 │   ├── Configuraciones/  una clase por tabla: claves, largos y relaciones
@@ -24,7 +26,9 @@ Fixa.Api/
 └── Program.cs         inyección de dependencias y configuración
 ```
 
-Ningún endpoint devuelve entidades ni objetos anónimos: todo entra y sale como DTO (`Dtos/`).
+Los endpoints de negocio utilizan DTOs (`Dtos/`), sin devolver directamente las entidades
+persistentes. Los controladores delegan la gestión de cuadrillas y las consultas geográficas
+complejas en servicios Scoped. La API conserva los contratos REST de Laravel y Flutter.
 
 ## Patrones de diseño
 
@@ -90,11 +94,34 @@ Ningún endpoint devuelve entidades ni objetos anónimos: todo entra y sale como
 | `Cloudinary:CloudName`, `Cloudinary:ApiKey`, `Cloudinary:ApiSecret` | Para registrar reportes | Fotos |
 | `Firebase:CredencialesJson` | No | Avisos push; sin ella no se envían |
 | `Mailgun:Dominio`, `Mailgun:ApiKey`, `Mailgun:Remitente`, `Mailgun:UrlBase` | No | Avisos por correo; sin ellos no se envían |
-| `Cors:Origenes` | No | Orígenes web permitidos (panel) |
+| `Cors:Origenes` | No | Orígenes HTTP/HTTPS explícitos; vacío no habilita otros orígenes |
+| `Cors:Metodos` | No | GET, POST, PUT, PATCH y DELETE; se validan los cinco métodos requeridos |
+| `Jwt:DuracionMinutos` | No | 15 por defecto; rango 1–15 para JWT emitidos por la API |
+| `Seguridad:CostoBcrypt` | No | 12 por defecto (12–14); Laravel crea el hash institucional |
+| `Seguridad:CostoClaveVecino` | No | 10 por defecto (10–14); claves nuevas y hash de relleno |
+| `Paginacion:TamanoPaginaCasos` | No | 20 por defecto (1–100) |
+| `Paginacion:MaximoCercanosPublico` | No | 10 por defecto (1–100) |
+| `Paginacion:MaximoNotificaciones` | No | 200 por defecto (1–1000) |
+| `Paginacion:DiasIndicadoresPorDefecto` / `DiasIndicadoresMaximo` | No | 30 / 366 días, de 1 a 366; el predeterminado no supera al máximo |
+| `Paginacion:MaximoPuntosMapa` | No | 5000 por defecto (1–5000) |
+| `Limites:Login:Permitidas` / `VentanaMinutos` | No | 5 / 1 |
+| `Limites:Consulta:Permitidas` / `VentanaMinutos` | No | 30 / 1 |
+| `Limites:Mapa:Permitidas` / `VentanaMinutos` | No | 60 / 1 |
+| `Limites:Registro:Permitidas` / `VentanaMinutos` | No | 10 / 10 |
+| `Limites:Panel:Permitidas` / `VentanaMinutos` | No | 10 / 10; partición por funcionario e IP |
+| `Reglas:DiasParaRevision` | No | 15; regla aprobada que comparten API y clientes |
+| `Reglas:MaximoFotos` | No | 3; máximo aprobado, 3 MB por foto |
+| `Cuadrillas:Turnos` | No | Mañana y Tarde; se conserva el turno de los registros existentes |
 | `Vencimientos:Minutos` | No | Cada cuánto se marcan los casos vencidos (por defecto, 15) |
 | `Proxy:DetrasDeRender` | Solo en Render (`true`) | Lee la IP real del vecino desde el proxy de Render, para que los límites por IP funcionen. No activarlo fuera de Render |
 
-En Render, los dos puntos se escriben como doble guion bajo: `ConnectionStrings__Fixa`, `Jwt__Clave`.
+Las Options se validan antes de aplicar migraciones. Los límites admiten valores positivos hasta
+sus cuotas vigentes y ventanas de al menos la duración original hasta 60 minutos. Las reglas de
+15 días, 3 fotos y los turnos canónicos se mantienen fijas hasta acordar cambios con ambos clientes.
+
+En variables de entorno los dos puntos se escriben como doble guion bajo: `ConnectionStrings__Fixa`,
+`Jwt__Clave`, `Paginacion__TamanoPaginaCasos`; las listas como `Cors__Origenes__0`.
+No incluir una clave de firma real en `appsettings.json`.
 
 **Fechas:** todo se guarda en hora local de Bolivia, igual que en Laravel. La API abre cada
 conexión con la zona `America/La_Paz`, así que los valores por defecto de la base también salen
@@ -138,6 +165,12 @@ La API **no tiene base propia**: usa la que levanta Laravel con `docker compose`
 Por eso, primero se pone en marcha FIXA_back y después esta API.
 
 Para editar sirve VS Code con la extensión **C# Dev Kit**, o Visual Studio 2022 o superior.
+
+**Requisito de seguridad:** instalar un SDK .NET 10 que incluya los runtimes .NET y ASP.NET Core
+10.0.16 o posteriores de la rama 10.0. Comprobar con `dotnet --list-runtimes`. La API y las
+pruebas requieren ese parche mínimo por [CVE-2026-128145](https://github.com/advisories/GHSA-jhxf-6qff-p2jg).
+Al reconstruir una imagen de la API en el entorno autorizado, usar una imagen base actualizada
+de .NET 10; no reutilizar una imagen con un runtime afectado.
 
 ## Ejecutar
 
@@ -187,15 +220,30 @@ contra una base PostGIS **temporal**: se crea al empezar y se borra al terminar.
 | `Cierre/` | Intervención con evidencia, solo el supervisor cierra (RN-04), rechazo con observación, revisión del cierre en 15 días |
 | `Indicadores/` | Indicadores por unidad, filtros, mapa del panel y mapa público anónimo |
 | `Notificaciones/` | Rol en el login, CRUD de plantillas de aviso, texto del aviso según la plantilla, reintento con el contacto nuevo, sin datos de contacto |
+| `Unitarias/` | JWT, DTOs, ProblemDetails, CORS, límites, Options, estados, modelo EF, SQL/migraciones sin conexión, fotos y valores de catálogo |
 
 Cloudinary, Firebase y Mailgun se reemplazan por adaptadores falsos: las pruebas no gastan
 créditos ni necesitan credenciales.
 
-**En tu PC** (con Docker encendido; usa la misma conexión de User Secrets de la API):
+**En tu PC** (instancia PostGIS exclusiva para pruebas). La suite exige
+`FIXA_PRUEBAS_DB` explícita; nunca recurre a `ConnectionStrings:Fixa` ni a los User Secrets.
+Ejemplo en PowerShell, con datos ficticios de desarrollo:
 
-```bash
-dotnet test
+```powershell
+docker run --rm -d --name fixa-postgis-pruebas -p 127.0.0.1:54329:5432 -e POSTGRES_USER=fixa_pruebas -e POSTGRES_PASSWORD=solo_pruebas_local -e POSTGRES_DB=postgres postgis/postgis:17-3.5
+docker exec fixa-postgis-pruebas pg_isready -U fixa_pruebas
+$env:FIXA_PRUEBAS_DB = "Host=127.0.0.1;Port=54329;Database=postgres;Username=fixa_pruebas;Password=solo_pruebas_local"
+dotnet restore Fixa.slnx
+dotnet build Fixa.slnx --configuration Release --no-restore
+dotnet test Fixa.slnx --configuration Release --no-build
+dotnet list Fixa.slnx package --vulnerable --include-transitive
+# Al terminar, detener únicamente este contenedor descartable:
+docker stop fixa-postgis-pruebas
 ```
+
+Nunca usar Supabase ni la base compartida para las pruebas. El usuario de la instancia de prueba
+debe poder crear y eliminar bases `fixa_pruebas_*`. Las pruebas independientes pueden ejecutarse
+usando el filtro `FullyQualifiedName~.Unitarias.|FullyQualifiedName~.Patrones.PatronesComportamientoPruebas|FullyQualifiedName~.Notificaciones.MailgunPruebas`.
 
 **En GitHub** corren solas en cada push y pull request a `main` (`.github/workflows/ci.yml`).
 El resultado está en la pestaña **Actions** del repositorio.
@@ -212,11 +260,20 @@ Las tablas de la API se excluyen porque las pruebas las crean con las migracione
 
 ## Seguridad
 
-- Todo endpoint exige token salvo los marcados como públicos; una cuenta desactivada pierde el acceso al instante.
-- El supervisor solo ve y modifica los casos de su unidad; el técnico, solo los programados para su cuadrilla, y no puede cerrarlos (RN-04).
-- Contraseñas (costo 12) y claves de consulta del vecino (costo 10, para que el seguimiento responda rápido) con bcrypt, verificadas en tiempo constante y con el mismo mensaje de error.
+- Todo endpoint exige token salvo los públicos. Los JWT HS256 requieren firma, expiración,
+  identificador positivo no ambiguo, cuenta habilitada y un único rol vigente en PostgreSQL.
+  Token inválido u obsoleto: 401; perfil válido sin permiso: 403.
+- Laravel firma JWT por petición con sesión vigente y 15 minutos de inactividad por defecto.
+  No se añade renovación. Emisor/audiencia no se exigen porque los dos emisores actuales
+  no los incorporan; cualquier adopción exige coordinación.
+- Supervisor limitado a su unidad; técnico a su cuadrilla. Solo el supervisor cierra con
+  evidencia persistida y no puede aprobar un trabajo propio.
+- BCrypt con sal individual y costo adaptativo. Hash de relleno para reducir diferencias de
+  tiempo cuando no existe cuenta o código; se conserva el mensaje uniforme.
 - Errores de validación en español y sin detalles internos: un JSON mal formado no muestra tipos de C# ni posiciones.
-- Límites de peticiones por IP, cabeceras de seguridad, HSTS en producción y errores sin detalles internos.
+- Límites por IP y funcionario, CORS restringido, cabeceras de seguridad, HSTS en producción y
+  errores sin información interna. `aprobar` y `aceptar` requieren booleanos explícitos:
+  un campo omitido o nulo responde 400, no se interpreta como rechazo.
 - Fotos revisadas por su contenido real (JPG, PNG o WebP), máximo 3 de 3 MB.
 - Detrás del proxy de Render, la IP real del vecino se lee solo del último salto (`ForwardLimit = 1`), así no se puede falsificar.
 - Apoyar un caso exige estar dentro de su radio de cercanía, para que nadie infle los apoyos desde lejos (OWASP API6).

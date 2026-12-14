@@ -1,19 +1,34 @@
+using System.Collections.Concurrent;
+using Fixa.Api.Configuracion;
+using Microsoft.Extensions.Options;
+
 namespace Fixa.Api.Seguridad;
 
-public static class VerificadorClave
+public sealed class VerificadorClave(IOptions<SeguridadOptions> seguridad)
 {
-    public const int Costo = 12;
+    private readonly SeguridadOptions opciones = seguridad.Value;
+    private static readonly ConcurrentDictionary<int, Lazy<string>> hashesDeRelleno = new();
 
-    public const int CostoClaveVecino = 10;
+    public static string Hash(string valor, int costo) => BCrypt.Net.BCrypt.HashPassword(valor, costo);
 
-    private static readonly Dictionary<int, string> hashesDeRelleno = new[] { Costo, CostoClaveVecino }
-        .ToDictionary(costo => costo, costo => BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString(), costo));
+    public string HashVecino(string valor) => Hash(valor, opciones.CostoClaveVecino);
 
-    public static string Hash(string valor, int costo = Costo) => BCrypt.Net.BCrypt.HashPassword(valor, costo);
+    public bool VerificarInstitucional(string valor, string? hash) => Verificar(valor, hash, opciones.CostoBcrypt);
 
-    public static bool Verificar(string valor, string? hash, int costo = Costo)
+    public bool VerificarVecino(string valor, string? hash) => Verificar(valor, hash, opciones.CostoClaveVecino);
+
+    public void PrepararRellenos()
     {
-        var valida = BCrypt.Net.BCrypt.Verify(valor, hash ?? hashesDeRelleno[costo]);
+        _ = Relleno(opciones.CostoBcrypt);
+        _ = Relleno(opciones.CostoClaveVecino);
+    }
+
+    private static string Relleno(int costo) => hashesDeRelleno.GetOrAdd(costo,
+        c => new Lazy<string>(() => Hash(Guid.NewGuid().ToString(), c))).Value;
+
+    private static bool Verificar(string valor, string? hash, int costo)
+    {
+        var valida = BCrypt.Net.BCrypt.Verify(valor, hash ?? Relleno(costo));
         return hash is not null && valida;
     }
 }

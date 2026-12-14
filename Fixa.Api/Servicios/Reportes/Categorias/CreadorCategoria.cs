@@ -23,7 +23,7 @@ public abstract class CreadorCategoria
         var definicion = CrearDefinicion();
         var errores = new List<string>();
 
-        if (datos.Latitud is null or < -90 or > 90 || datos.Longitud is null or < -180 or > 180)
+        if (!Coordenadas.SonValidas(datos.Latitud, datos.Longitud))
             errores.Add("Marca en el mapa dónde está el problema.");
         if (datos.TipoIncidencia is null || !definicion.Tipos().ContainsKey(datos.TipoIncidencia))
             errores.Add("Elige un tipo de incidencia válido.");

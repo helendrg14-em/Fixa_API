@@ -10,7 +10,7 @@ namespace Fixa.Api.Tests.Infraestructura;
 
 public sealed class FabricaApi(string conexion) : WebApplicationFactory<Program>
 {
-    private const string ClaveJwtPruebas = "clave-de-pruebas-fixa-solo-para-tests-0123456789";
+    internal const string ClaveJwtPruebas = "clave-de-pruebas-fixa-solo-para-tests-0123456789";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

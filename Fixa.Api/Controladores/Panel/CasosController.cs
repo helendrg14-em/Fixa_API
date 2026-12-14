@@ -1,12 +1,15 @@
 using System.ComponentModel.DataAnnotations;
+using Fixa.Api.Configuracion;
 using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
 using Fixa.Api.Servicios.Auth;
 using Fixa.Api.Servicios.Casos;
+using Fixa.Api.Servicios.Reportes.Categorias;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Fixa.Api.Controladores.Panel;
 
@@ -15,9 +18,9 @@ namespace Fixa.Api.Controladores.Panel;
 [Route("api/v1/panel/casos")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
-public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencimientos vencimientos) : ControllerBase
+public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencimientos vencimientos,
+    ConsultaDuplicados duplicados, IOptions<PaginacionOptions> paginacion) : ControllerBase
 {
-    private const int TamanoPagina = 20;
 
     private long SupervisorId => ServicioAutenticacion.Instancia.IdUsuario(User);
 
@@ -44,9 +47,10 @@ public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencim
             consulta = consulta.Where(c => c.Estado == filtro.ABd());
         }
 
+        var tamanoPagina = paginacion.Value.TamanoPaginaCasos;
         var casos = await consulta
             .OrderByDescending(c => c.Vencido).ThenBy(c => c.FechaObjetivo).ThenBy(c => c.Id)
-            .Skip((pagina - 1) * TamanoPagina).Take(TamanoPagina)
+            .Skip((pagina - 1) * tamanoPagina).Take(tamanoPagina)
             .Select(c => new CasoResumen(c.Id, c.Estado, c.Prioridad, c.Categoria.Nombre, c.FechaCreacion, c.FechaObjetivo, c.Vencido, c.Reportes.Count))
             .ToListAsync(cancelacion);
         return casos;
@@ -139,7 +143,7 @@ public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencim
     public async Task<IActionResult> Reclasificar(long id, SolicitudCategoria solicitud, CancellationToken cancelacion)
     {
         if (!ValoresBd.TryDesdeBd<CodigoCategoria>(solicitud.Categoria, out var categoria))
-            throw new ReglaNegocioException("La categoría debe ser bache, alumbrado o residuos.");
+            throw new ReglaNegocioException(await CategoriasDisponibles.MensajeAsync(db, cancelacion));
         await gestor.ReclasificarAsync(id, SupervisorId, categoria, solicitud.Motivo.Trim(), cancelacion);
         return NoContent();
     }
@@ -148,35 +152,8 @@ public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencim
     [EndpointSummary("Buscar posibles casos duplicados")]
     [ProducesResponseType<List<CasoCercano>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<List<CasoCercano>>> Cercanos(long id, CancellationToken cancelacion)
-    {
-        var unidad = await UnidadAsync(cancelacion);
-        var esAdmin = EsAdministrador;
-        if (!await db.Casos.AnyAsync(c => c.Id == id && (esAdmin || (unidad != null && c.UnidadId == unidad)), cancelacion))
-            throw new NoEncontradoException("El caso no existe o no es de tu unidad.");
-
-        var ids = await db.Database.SqlQuery<long>($"""
-            SELECT DISTINCT otro.caso_id AS "Value"
-            FROM reportes propio
-            JOIN casos caso ON caso.id = propio.caso_id
-            JOIN categorias cat ON cat.id = caso.categoria_id
-            JOIN reportes otro ON otro.caso_id <> propio.caso_id
-            JOIN casos candidato ON candidato.id = otro.caso_id
-            WHERE propio.caso_id = {id}
-              AND propio.eliminado_en IS NULL
-              AND otro.eliminado_en IS NULL
-              AND candidato.categoria_id = caso.categoria_id
-              AND candidato.estado <> ALL({EstadoCasoReglas.FinalesBd})
-              AND ST_DWithin(propio.ubicacion::geography, otro.ubicacion::geography, cat.radio_cercania_m)
-            """).ToListAsync(cancelacion);
-
-        var cercanos = await db.Casos.AsNoTracking()
-            .Where(c => ids.Contains(c.Id))
-            .OrderBy(c => c.FechaCreacion)
-            .Select(c => new CasoCercano(c.Id, c.Estado, c.Prioridad, c.FechaCreacion, c.Reportes.Count))
-            .ToListAsync(cancelacion);
-        return cercanos;
-    }
+    public async Task<ActionResult<List<CasoCercano>>> Cercanos(long id, CancellationToken cancelacion) =>
+        await duplicados.BuscarAsync(id, await UnidadAsync(cancelacion), EsAdministrador, cancelacion);
 
     [HttpPost("{id:long}/vinculacion")]
     [EndpointSummary("Vincular un caso duplicado al principal")]
@@ -213,7 +190,7 @@ public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencim
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> ResolverRevision(long id, SolicitudRespuestaRevision solicitud, CancellationToken cancelacion)
     {
-        await gestor.ResolverRevisionAsync(id, SupervisorId, solicitud.Aceptar, solicitud.Respuesta?.Trim(), cancelacion);
+        await gestor.ResolverRevisionAsync(id, SupervisorId, solicitud.Aceptar!.Value, solicitud.Respuesta?.Trim(), cancelacion);
         return NoContent();
     }
 
@@ -226,7 +203,7 @@ public class CasosController(FixaDbContext db, GestorCasos gestor, ControlVencim
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> ValidarIntervencion(long id, SolicitudValidacion solicitud, CancellationToken cancelacion)
     {
-        await gestor.ValidarIntervencionAsync(id, SupervisorId, solicitud.Aprobar, solicitud.Observacion?.Trim(), cancelacion);
+        await gestor.ValidarIntervencionAsync(id, SupervisorId, solicitud.Aprobar!.Value, solicitud.Observacion?.Trim(), cancelacion);
         return NoContent();
     }
 }

@@ -1,5 +1,5 @@
+using Fixa.Api.Configuracion;
 using Fixa.Api.Seguridad;
-using Microsoft.Extensions.Configuration;
 using Npgsql;
 
 namespace Fixa.Api.Tests.Infraestructura;
@@ -10,15 +10,13 @@ public sealed class EntornoPruebas : IAsyncLifetime
 
     private readonly NpgsqlConnectionStringBuilder servidor;
     private readonly Dictionary<string, string> tokens = [];
+    private bool baseCreada;
 
     public EntornoPruebas()
     {
-        var configuracion = new ConfigurationBuilder()
-            .AddUserSecrets<Program>(optional: true)
-            .AddEnvironmentVariables()
-            .Build();
-        var conexion = configuracion["FIXA_PRUEBAS_DB"] ?? configuracion.GetConnectionString("Fixa")
-            ?? throw new InvalidOperationException("Define FIXA_PRUEBAS_DB o ConnectionStrings:Fixa en User Secrets.");
+        var conexion = Environment.GetEnvironmentVariable("FIXA_PRUEBAS_DB");
+        if (string.IsNullOrWhiteSpace(conexion))
+            throw new InvalidOperationException("Define FIXA_PRUEBAS_DB con una instancia descartable de PostgreSQL/PostGIS; no uses producción.");
         servidor = new NpgsqlConnectionStringBuilder(conexion);
         BaseDatos = $"fixa_pruebas_{Guid.NewGuid():N}"[..21];
     }
@@ -32,6 +30,7 @@ public sealed class EntornoPruebas : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await EjecutarEnServidorAsync($"CREATE DATABASE {BaseDatos}");
+        baseCreada = true;
         await EjecutarAsync(await LeerAsync("schema.sql"));
         await EjecutarAsync(await LeerAsync("datos_base.sql"));
         await CrearUsuariosAsync();
@@ -40,9 +39,20 @@ public sealed class EntornoPruebas : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        await Api.DisposeAsync();
-        NpgsqlConnection.ClearAllPools();
-        await EjecutarEnServidorAsync($"DROP DATABASE IF EXISTS {BaseDatos} WITH (FORCE)");
+        try
+        {
+            if (Api is not null)
+                await Api.DisposeAsync();
+        }
+        finally
+        {
+            if (baseCreada)
+            {
+                NpgsqlConnection.ClearAllPools();
+                await EjecutarEnServidorAsync($"DROP DATABASE IF EXISTS {BaseDatos} WITH (FORCE)");
+                baseCreada = false;
+            }
+        }
     }
 
     public async Task<string> TokenAsync(string correo)
@@ -79,7 +89,7 @@ public sealed class EntornoPruebas : IAsyncLifetime
             INSERT INTO usuarios (rol, nombres, apellidos, correo, password_hash, activo, debe_registrar_password, unidad_id, cuadrilla_id)
             VALUES ($1, 'Prueba', $2, $3, $4, $5, false, $6, $7) RETURNING id
             """,
-            rol, rol, correo, VerificadorClave.Hash(Password), activo, (object?)unidad ?? DBNull.Value, (object?)cuadrilla ?? DBNull.Value);
+            rol, rol, correo, VerificadorClave.Hash(Password, new SeguridadOptions().CostoBcrypt), activo, (object?)unidad ?? DBNull.Value, (object?)cuadrilla ?? DBNull.Value);
 
     private async Task CrearUsuariosAsync()
     {

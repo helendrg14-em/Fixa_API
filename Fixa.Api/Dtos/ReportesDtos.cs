@@ -1,13 +1,14 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
+using Fixa.Api.Seguridad;
 
 namespace Fixa.Api.Dtos;
 
 public class SolicitudReporte
 {
     [Required, StringLength(20)] public string Categoria { get; set; } = "";
-    [Required] public double? Latitud { get; set; }
-    [Required] public double? Longitud { get; set; }
+    [Required, CoordenadaFormulario] public double? Latitud { get; set; }
+    [Required, CoordenadaFormulario] public double? Longitud { get; set; }
     [Required, StringLength(40)] public string TipoIncidencia { get; set; } = "";
     [Required, StringLength(1000)] public string Descripcion { get; set; } = "";
     [Range(1, 200)] public int? NumeroLuminarias { get; set; }
@@ -23,8 +24,8 @@ public class SolicitudReporte
 public class SolicitudReporteAsistido
 {
     [Required, StringLength(20)] public string Categoria { get; set; } = "";
-    [Required] public double? Latitud { get; set; }
-    [Required] public double? Longitud { get; set; }
+    [Required, CoordenadaFormulario] public double? Latitud { get; set; }
+    [Required, CoordenadaFormulario] public double? Longitud { get; set; }
     [Required, StringLength(40)] public string TipoIncidencia { get; set; } = "";
     [Required, StringLength(1000)] public string Descripcion { get; set; } = "";
     [Range(1, 200)] public int? NumeroLuminarias { get; set; }

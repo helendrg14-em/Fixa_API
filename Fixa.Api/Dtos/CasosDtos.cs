@@ -6,10 +6,10 @@ public record SolicitudEstado([Required, StringLength(25)] string Estado, [Strin
 public record SolicitudPrioridad([Required, StringLength(10)] string Prioridad, [Required, StringLength(1000, MinimumLength = 10)] string Justificacion);
 public record SolicitudProgramacion([Range(1, long.MaxValue)] long CuadrillaId, [Required] DateOnly? Fecha, [StringLength(200)] string? MotivoReprogramacion);
 public record SolicitudDerivacion([Range(1, long.MaxValue)] long EntidadId, [Required, StringLength(1000)] string Motivo);
-public record SolicitudValidacion(bool Aprobar, [StringLength(1000)] string? Observacion);
+public record SolicitudValidacion([Required] bool? Aprobar, [StringLength(1000)] string? Observacion);
 public record SolicitudCategoria([Required, StringLength(20)] string Categoria, [Required, StringLength(1000, MinimumLength = 10)] string Motivo);
 public record SolicitudVinculacion([Range(1, long.MaxValue)] long CasoPrincipalId, [StringLength(1000)] string? Motivo);
-public record SolicitudRespuestaRevision(bool Aceptar, [StringLength(1000)] string? Respuesta);
+public record SolicitudRespuestaRevision([Required] bool? Aceptar, [StringLength(1000)] string? Respuesta);
 
 public record CasoResumen(
     long Id, string Estado, string? Prioridad, string Categoria, DateTime FechaCreacion, DateTime? FechaObjetivo, bool Vencido, int Reportes);

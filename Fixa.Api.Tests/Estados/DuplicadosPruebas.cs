@@ -74,4 +74,27 @@ public sealed class DuplicadosPruebas(EntornoPruebas entorno) : PruebaApi(entorn
         Assert.DoesNotContain($"\"id\":{lejano},", cercanos);
         Assert.DoesNotContain($"\"id\":{caso},", cercanos);
     }
+
+    [Fact]
+    public async Task Cercanos_no_sugiere_casos_de_una_unidad_distinta_aunque_compartan_categoria()
+    {
+        var caso = await RegistrarReporteAsync();
+        var cercano = await RegistrarReporteAsync();
+        var ajeno = await RegistrarReporteAsync();
+        // Simula un caso histórico cuya unidad difiere de la unidad actual de la categoría.
+        await Entorno.EjecutarAsync("UPDATE casos SET unidad_id = 2 WHERE id = $1", ajeno.CasoId);
+
+        using var supervisor = await ComoAsync(Usuarios.SupervisorVialidad);
+        using var otraUnidad = await ComoAsync(Usuarios.SupervisorAlumbrado);
+        using var admin = await ComoAsync(Usuarios.Administrador);
+        var ruta = $"/api/v1/panel/casos/{caso.CasoId}/cercanos";
+        var candidatos = await supervisor.GetFromJsonAsync<List<Fixa.Api.Dtos.CasoCercano>>(ruta);
+        var candidatosAdmin = await admin.GetFromJsonAsync<List<Fixa.Api.Dtos.CasoCercano>>(ruta);
+
+        Assert.Contains(candidatos!, c => c.Id == cercano.CasoId);
+        Assert.DoesNotContain(candidatos!, c => c.Id == ajeno.CasoId);
+        Assert.DoesNotContain(candidatosAdmin!, c => c.Id == ajeno.CasoId);
+        Assert.Equal(HttpStatusCode.NotFound, (await otraUnidad.GetAsync(ruta)).StatusCode);
+        Assert.Equal(cercano.CasoId, await Entorno.EscalarAsync<long>("SELECT caso_id FROM reportes WHERE codigo = $1", cercano.Codigo));
+    }
 }

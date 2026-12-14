@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Fixa.Api.Servicios.Reportes.AccionesVecino;
 
-public abstract class AccionDelVecino<TResultado>(FixaDbContext db)
+public abstract class AccionDelVecino<TResultado>(FixaDbContext db, VerificadorClave claves)
 {
     protected FixaDbContext Db => db;
 
@@ -30,7 +30,7 @@ public abstract class AccionDelVecino<TResultado>(FixaDbContext db)
             .Select(registro => new { registro.Id, registro.ClaveHash, registro.EliminadoEn })
             .FirstOrDefaultAsync(cancelacion);
 
-        var claveCorrecta = VerificadorClave.Verificar(clave.Trim().ToUpperInvariant(), reporte?.ClaveHash, VerificadorClave.CostoClaveVecino);
+        var claveCorrecta = claves.VerificarVecino(clave.Trim().ToUpperInvariant(), reporte?.ClaveHash);
         if (!claveCorrecta)
             return null;
         return reporte!.EliminadoEn is null ? reporte.Id : throw new ReglaNegocioException(CodigoSeguimiento.ReporteEliminado);

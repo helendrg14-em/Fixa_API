@@ -1,20 +1,22 @@
+using Fixa.Api.Configuracion;
 using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
 using Fixa.Api.Modelos.Entidades;
+using Fixa.Api.Servicios.Reportes.Categorias;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Fixa.Api.Servicios.Indicadores;
 
-public sealed class ConsultaIndicadores(FixaDbContext db)
+public sealed class ConsultaIndicadores(FixaDbContext db, IOptions<PaginacionOptions> paginacion)
 {
-    private const int DiasPorDefecto = 30, DiasMaximos = 366, PuntosMaximos = 5000;
 
     private static readonly string[] ocultosAlPublico = [EstadoCaso.Rechazada.ABd(), EstadoCaso.Duplicada.ABd()];
 
     public async Task<IndicadoresSalida> ResumenAsync(FiltroIndicadores filtro, long? unidadId, CancellationToken cancelacion)
     {
-        var (casos, desde, hasta) = Filtrar(filtro, unidadId);
+        var (casos, desde, hasta) = await FiltrarAsync(filtro, unidadId, cancelacion);
         var cerrada = EstadoCaso.Cerrada.ABd();
 
         var totales = await casos.GroupBy(_ => 1).Select(g => new
@@ -55,7 +57,7 @@ public sealed class ConsultaIndicadores(FixaDbContext db)
 
     public async Task<MapaSalida> MapaAsync(FiltroIndicadores filtro, long? unidadId, bool publico, CancellationToken cancelacion)
     {
-        var (casos, _, _) = Filtrar(filtro, unidadId);
+        var (casos, _, _) = await FiltrarAsync(filtro, unidadId, cancelacion);
         if (publico)
             casos = casos.Where(c => !ocultosAlPublico.Contains(c.Estado));
 
@@ -67,7 +69,7 @@ public sealed class ConsultaIndicadores(FixaDbContext db)
                 foto = r.FotosReporte.OrderBy(f => f.Id).Select(f => f.Url).FirstOrDefault(),
             }))
             .OrderByDescending(p => p.FechaCreacion)
-            .Take(PuntosMaximos)
+            .Take(paginacion.Value.MaximoPuntosMapa)
             .ToListAsync(cancelacion);
 
         return new MapaSalida("FeatureCollection", puntos.Select(p => new PuntoMapa(
@@ -80,14 +82,17 @@ public sealed class ConsultaIndicadores(FixaDbContext db)
                 : new PropiedadesPanel(p.Id, p.categoria, p.Estado, p.Prioridad, p.Vencido))).ToList());
     }
 
-    private (IQueryable<Caso> Casos, DateOnly Desde, DateOnly Hasta) Filtrar(FiltroIndicadores filtro, long? unidadId)
+    private async Task<(IQueryable<Caso> Casos, DateOnly Desde, DateOnly Hasta)> FiltrarAsync(FiltroIndicadores filtro, long? unidadId, CancellationToken cancelacion)
     {
+        var opciones = paginacion.Value;
         var hasta = filtro.Hasta ?? HoraBolivia.Hoy();
-        var desde = filtro.Desde ?? hasta.AddDays(-(DiasPorDefecto - 1));
+        if (hasta == DateOnly.MaxValue || (filtro.Desde is null && hasta.DayNumber < opciones.DiasIndicadoresPorDefecto - 1))
+            throw new ReglaNegocioException("El periodo indicado no es válido.");
+        var desde = filtro.Desde ?? hasta.AddDays(-(opciones.DiasIndicadoresPorDefecto - 1));
         if (desde > hasta)
             throw new ReglaNegocioException("La fecha inicial no puede ser posterior a la final.");
-        if (hasta.DayNumber - desde.DayNumber >= DiasMaximos)
-            throw new ReglaNegocioException("El periodo máximo es de un año.");
+        if (hasta.DayNumber - desde.DayNumber >= opciones.DiasIndicadoresMaximo)
+            throw new ReglaNegocioException($"El periodo máximo es de {opciones.DiasIndicadoresMaximo} días.");
 
         var inicio = desde.ToDateTime(TimeOnly.MinValue);
         var fin = hasta.AddDays(1).ToDateTime(TimeOnly.MinValue);
@@ -100,7 +105,7 @@ public sealed class ConsultaIndicadores(FixaDbContext db)
         if (filtro.Categoria is not null)
         {
             if (!ValoresBd.TryDesdeBd<CodigoCategoria>(filtro.Categoria, out var categoria))
-                throw new ReglaNegocioException("La categoría debe ser bache, alumbrado o residuos.");
+                throw new ReglaNegocioException(await CategoriasDisponibles.MensajeAsync(db, cancelacion));
             var codigo = categoria.ABd();
             casos = casos.Where(c => c.Categoria.Codigo == codigo);
         }

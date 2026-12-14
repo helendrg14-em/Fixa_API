@@ -63,10 +63,19 @@ public abstract class PruebaApi(EntornoPruebas entorno)
     protected Task<HttpResponseMessage> EnviarReporteAsync(Dictionary<string, string> campos, params byte[][] fotos) =>
         Anonimo().PostAsync("/api/v1/publico/reportes", Multipart(campos, fotos));
 
+    protected static async Task<string> DescribirRespuestaAsync(HttpResponseMessage respuesta) =>
+        $"HTTP {(int)respuesta.StatusCode} ({respuesta.StatusCode}) - Cuerpo: {await respuesta.Content.ReadAsStringAsync()}";
+
+    protected static async Task ExigirEstadoAsync(HttpResponseMessage respuesta, HttpStatusCode esperado)
+    {
+        if (respuesta.StatusCode != esperado)
+            Assert.Fail($"Se esperaba HTTP {(int)esperado} ({esperado}). {await DescribirRespuestaAsync(respuesta)}");
+    }
+
     protected async Task<ReporteCreado> RegistrarReporteAsync(string categoria = "bache", double latitud = Latitud, double longitud = Longitud)
     {
         var respuesta = await EnviarReporteAsync(FormularioValido(categoria, latitud, longitud), FotoJpg);
-        Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
+        await ExigirEstadoAsync(respuesta, HttpStatusCode.Created);
         var cuerpo = (await respuesta.Content.ReadFromJsonAsync<RespuestaRegistro>())!;
         var casoId = await entorno.EscalarAsync<long>("SELECT caso_id FROM reportes WHERE codigo = $1", cuerpo.Codigo);
         return new ReporteCreado(cuerpo.Codigo, cuerpo.Clave, casoId);

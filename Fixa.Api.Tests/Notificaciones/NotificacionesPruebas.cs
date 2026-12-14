@@ -116,6 +116,15 @@ public sealed class NotificacionesPruebas(EntornoPruebas entorno) : PruebaApi(en
         var repetida = await admin.PostAsJsonAsync(Plantillas, new { estado = "derivada", titulo = "Otra", cuerpo = "Texto de prueba para el estado.", activa = true });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, repetida.StatusCode);
 
+        var edicionDuplicada = await admin.PutAsJsonAsync($"{Plantillas}/{derivada.Id}", new
+        {
+            estado = "recibida",
+            titulo = derivada.Titulo,
+            cuerpo = derivada.Cuerpo,
+            activa = true,
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, edicionDuplicada.StatusCode);
+
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{Plantillas}/{derivada.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"{Plantillas}/{derivada.Id}")).StatusCode);
 

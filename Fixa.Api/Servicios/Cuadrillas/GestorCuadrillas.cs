@@ -1,3 +1,4 @@
+using System.Data;
 using System.Linq.Expressions;
 using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
@@ -40,34 +41,39 @@ public sealed class GestorCuadrillas(FixaDbContext db)
     public async Task<CuadrillaSalida> CrearAsync(CuadrillaEntrada entrada, long usuarioId, bool esAdministrador, CancellationToken cancelacion)
     {
         var unidadId = await UnidadParaCrearAsync(entrada.UnidadId, usuarioId, esAdministrador, cancelacion);
-        var nombre = entrada.Nombre.Trim();
+        var nombre = NormalizarNombre(entrada.Nombre);
         var turno = TurnoValido(entrada.Turno);
+        await using var transaccion = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancelacion);
+        await BloquearUnidadAsync(unidadId, cancelacion);
         await ExigirNombreLibreAsync(unidadId, nombre, idActual: null, cancelacion);
 
         var cuadrilla = new Cuadrilla { UnidadId = unidadId, Nombre = nombre, Turno = turno };
         db.Cuadrillas.Add(cuadrilla);
         await db.SaveChangesAsync(cancelacion);
 
-        return await ObtenerAsync(cuadrilla.Id, usuarioId, esAdministrador, cancelacion);
+        var salida = await ObtenerAsync(cuadrilla.Id, usuarioId, esAdministrador, cancelacion);
+        await transaccion.CommitAsync(cancelacion);
+        return salida;
     }
 
     public async Task EditarAsync(long id, CuadrillaEntrada entrada, long usuarioId, bool esAdministrador, CancellationToken cancelacion)
     {
-        var cuadrilla = await (await VisiblesAsync(usuarioId, esAdministrador, cancelacion))
-            .AsTracking().FirstOrDefaultAsync(c => c.Id == id, cancelacion) ?? throw NoExiste();
-        var nombre = entrada.Nombre.Trim();
+        await using var transaccion = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancelacion);
+        var cuadrilla = await ParaModificarAsync(id, usuarioId, esAdministrador, cancelacion);
+        var nombre = NormalizarNombre(entrada.Nombre);
         var turno = TurnoValido(entrada.Turno);
         await ExigirNombreLibreAsync(cuadrilla.UnidadId, nombre, cuadrilla.Id, cancelacion);
 
         cuadrilla.Nombre = nombre;
         cuadrilla.Turno = turno;
         await db.SaveChangesAsync(cancelacion);
+        await transaccion.CommitAsync(cancelacion);
     }
 
     public async Task EliminarAsync(long id, long usuarioId, bool esAdministrador, CancellationToken cancelacion)
     {
-        var cuadrilla = await (await VisiblesAsync(usuarioId, esAdministrador, cancelacion))
-            .AsTracking().FirstOrDefaultAsync(c => c.Id == id, cancelacion) ?? throw NoExiste();
+        await using var transaccion = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancelacion);
+        var cuadrilla = await ParaModificarAsync(id, usuarioId, esAdministrador, cancelacion);
         if (await db.Usuarios.AnyAsync(u => u.CuadrillaId == id, cancelacion))
             throw new ReglaNegocioException("La cuadrilla tiene técnicos asignados; muévelos a otra cuadrilla antes de eliminarla.");
         if (await db.Programaciones.AnyAsync(p => p.CuadrillaId == id, cancelacion))
@@ -75,6 +81,34 @@ public sealed class GestorCuadrillas(FixaDbContext db)
 
         db.Cuadrillas.Remove(cuadrilla);
         await db.SaveChangesAsync(cancelacion);
+        await transaccion.CommitAsync(cancelacion);
+    }
+
+    private async Task<Cuadrilla> ParaModificarAsync(long id, long usuarioId, bool esAdministrador, CancellationToken cancelacion)
+    {
+        var unidadId = await (await VisiblesAsync(usuarioId, esAdministrador, cancelacion))
+            .Where(c => c.Id == id).Select(c => (long?)c.UnidadId).FirstOrDefaultAsync(cancelacion) ?? throw NoExiste();
+        await BloquearUnidadAsync(unidadId, cancelacion);
+        return await (await VisiblesAsync(usuarioId, esAdministrador, cancelacion))
+            .AsTracking().FirstOrDefaultAsync(c => c.Id == id && c.UnidadId == unidadId, cancelacion) ?? throw NoExiste();
+    }
+
+    // Serializa las escrituras de esta API por unidad hasta que Laravel agregue la restricción del esquema.
+    private async Task BloquearUnidadAsync(long unidadId, CancellationToken cancelacion)
+    {
+        var unidades = await db.Database.SqlQuery<long>($"""
+            SELECT id AS "Value" FROM unidades_responsables WHERE id = {unidadId} FOR UPDATE
+            """).ToListAsync(cancelacion);
+        if (unidades.Count == 0)
+            throw new ReglaNegocioException("La unidad indicada no existe.");
+    }
+
+    private static string NormalizarNombre(string nombre)
+    {
+        var limpio = nombre.Trim();
+        if (limpio.Length is < 3 or > 60)
+            throw new ReglaNegocioException("El nombre debe tener entre 3 y 60 caracteres.");
+        return limpio;
     }
 
     private async Task<IQueryable<Cuadrilla>> VisiblesAsync(long usuarioId, bool esAdministrador, CancellationToken cancelacion)

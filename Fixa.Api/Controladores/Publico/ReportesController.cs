@@ -21,6 +21,13 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
     [HttpPost("reportes")]
     [Consumes("multipart/form-data")]
     [EnableRateLimiting(Limites.Registro)]
+    [EndpointSummary("Registrar un reporte ciudadano con fotos")]
+    [EndpointDescription("Recibe categoría, coordenadas de latitud y longitud, tipo, descripción, clave de idempotencia y fotos como multipart/form-data. Una clave repetida devuelve el reporte existente sin volver a entregar la clave de seguimiento.")]
+    [ProducesResponseType<ReporteRegistradoSalida>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ReporteRegistradoSalida>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Registrar([FromForm] SolicitudReporte solicitud, CancellationToken cancelacion)
     {
         var codigo = ValoresBd.TryDesdeBd<CodigoCategoria>(solicitud.Categoria, out var valor) ? valor.ABd() : null;

@@ -22,6 +22,12 @@ public class CasosPublicoController(FixaDbContext db) : ControllerBase
 
     [HttpGet("cercanos")]
     [EnableRateLimiting(Limites.Mapa)]
+    [EndpointSummary("Buscar casos abiertos cerca de unas coordenadas")]
+    [EndpointDescription("Recibe categoria, latitud y longitud como parámetros de consulta. Las coordenadas están expresadas en grados decimales; devuelve hasta diez casos cercanos sin datos personales.")]
+    [ProducesResponseType<List<CasoCercanoPublico>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<List<CasoCercanoPublico>>> Cercanos([FromQuery] FiltroCercanos filtro, CancellationToken cancelacion)
     {
         if (!ValoresBd.TryDesdeBd<CodigoCategoria>(filtro.Categoria, out var categoria))

@@ -6,8 +6,6 @@ namespace Fixa.Api.Servicios.Fotos;
 
 public sealed class ValidadorFoto(IOptions<ReglasOptions> reglas)
 {
-    public const long MaximoBytes = 3 * 1024 * 1024;
-
     private static readonly byte[][] firmas =
     [
         [0xFF, 0xD8, 0xFF],
@@ -17,6 +15,8 @@ public sealed class ValidadorFoto(IOptions<ReglasOptions> reglas)
     public void Validar(IReadOnlyCollection<IFormFile> fotos, bool obligatoria)
     {
         var maximoFotos = reglas.Value.MaximoFotos;
+        var maximoMegas = reglas.Value.MaximoMegasPorFoto;
+        var maximoBytes = maximoMegas * 1024L * 1024L;
         if (obligatoria && fotos.Count == 0)
             throw new ReglaNegocioException("Agrega al menos una foto.");
         if (fotos.Count > maximoFotos)
@@ -24,8 +24,8 @@ public sealed class ValidadorFoto(IOptions<ReglasOptions> reglas)
 
         foreach (var foto in fotos)
         {
-            if (foto.Length is 0 or > MaximoBytes)
-                throw new ReglaNegocioException("Cada foto debe pesar como máximo 3 MB.");
+            if (foto.Length == 0 || foto.Length > maximoBytes)
+                throw new ReglaNegocioException($"Cada foto debe pesar como máximo {maximoMegas} MB.");
             if (!EsImagen(foto))
                 throw new ReglaNegocioException("Solo se aceptan fotos JPG, PNG o WebP.");
         }

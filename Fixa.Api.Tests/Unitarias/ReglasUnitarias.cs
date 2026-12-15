@@ -32,17 +32,27 @@ public sealed class ReglasUnitarias
     }
 
     [Theory]
-    [InlineData("Reglas:DiasParaRevision", "14")]
+    [InlineData("Reglas:DiasParaRevision", "91")]
     [InlineData("Reglas:DiasParaRevision", "0")]
-    [InlineData("Reglas:MaximoFotos", "4")]
+    [InlineData("Reglas:MaximoFotos", "11")]
+    [InlineData("Reglas:MaximoMegasPorFoto", "0")]
     [InlineData("Cuadrillas:Turnos:0", "Noche")]
-    public void No_se_alteran_reglas_aprobadas_por_configuracion_descoordinada(string clave, string valor)
+    public void Una_configuracion_fuera_de_rango_no_deja_arrancar_la_api(string clave, string valor)
     {
         using var servicios = Servicios(new() { [clave] = valor });
         if (clave.StartsWith("Reglas:", StringComparison.Ordinal))
             Assert.Throws<OptionsValidationException>(() => servicios.GetRequiredService<IOptions<ReglasOptions>>().Value);
         else
             Assert.Throws<OptionsValidationException>(() => servicios.GetRequiredService<IOptions<CuadrillasOptions>>().Value);
+    }
+
+    [Fact]
+    public void Las_reglas_se_pueden_cambiar_desde_la_configuracion()
+    {
+        using var servicios = Servicios(new() { ["Reglas:DiasParaRevision"] = "30", ["Reglas:MaximoFotos"] = "5" });
+        var reglas = servicios.GetRequiredService<IOptions<ReglasOptions>>().Value;
+        Assert.Equal(30, reglas.DiasParaRevision);
+        Assert.Equal(5, reglas.MaximoFotos);
     }
 
     [Fact]

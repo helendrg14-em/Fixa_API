@@ -1,9 +1,10 @@
 using Microsoft.AspNetCore.OpenApi;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi;
 
 namespace Fixa.Api.Seguridad;
 
-public sealed class TokenEnOpenApi : IOpenApiDocumentTransformer
+public sealed class TokenEnOpenApi : IOpenApiDocumentTransformer, IOpenApiOperationTransformer
 {
     private const string Esquema = "Bearer";
 
@@ -18,11 +19,20 @@ public sealed class TokenEnOpenApi : IOpenApiDocumentTransformer
             BearerFormat = "JWT",
             Description = "Token de POST /api/v1/panel/auth/login.",
         };
-        documento.Security ??= [];
-        documento.Security.Add(new OpenApiSecurityRequirement
+        return Task.CompletedTask;
+    }
+
+    public Task TransformAsync(OpenApiOperation operacion, OpenApiOperationTransformerContext contexto, CancellationToken cancelacion)
+    {
+        var metadatos = contexto.Description.ActionDescriptor.EndpointMetadata;
+        if (!metadatos.OfType<IAllowAnonymous>().Any())
         {
-            [new OpenApiSecuritySchemeReference(Esquema, documento)] = [],
-        });
+            operacion.Security ??= [];
+            operacion.Security.Add(new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference(Esquema, contexto.Document)] = [],
+            });
+        }
         return Task.CompletedTask;
     }
 }

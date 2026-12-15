@@ -9,6 +9,7 @@ using Fixa.Api.Servicios.Cuadrillas;
 using Fixa.Api.Servicios.Indicadores;
 using Fixa.Api.Servicios.Fotos;
 using Fixa.Api.Servicios.Reportes;
+using Fixa.Api.Servicios.Notificaciones;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -77,13 +78,18 @@ builder.Services.AddScoped<ConsultaCasosCercanos>();
 builder.Services.AddScoped<GestorCuadrillas>();
 builder.Services.AddScoped<ControlVencimientos>();
 builder.Services.AddScoped<ConsultaIndicadores>();
+builder.Services.AddScoped<GestorPlantillas>();
 builder.Services.AddHostedService<VigilanteVencimientos>();
 builder.Services.AddLimitesDePeticiones(builder.Configuration);
 builder.Services.AddProxyDeConfianza(builder.Configuration);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ManejadorErrores>();
 ValidacionEnEspanol.AddControllersEnEspanol(builder.Services);
-builder.Services.AddOpenApi(openApi => openApi.AddDocumentTransformer<TokenEnOpenApi>());
+builder.Services.AddOpenApi(openApi =>
+{
+    openApi.AddDocumentTransformer<TokenEnOpenApi>();
+    openApi.AddOperationTransformer<TokenEnOpenApi>();
+});
 
 var app = builder.Build();
 

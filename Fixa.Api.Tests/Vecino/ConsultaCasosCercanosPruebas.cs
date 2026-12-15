@@ -67,4 +67,15 @@ public sealed class ConsultaCasosCercanosPruebas(EntornoPruebas entorno) : Prueb
             await Entorno.EjecutarAsync("UPDATE categorias SET activa = true WHERE codigo = 'bache'");
         }
     }
+
+    [Theory]
+    [InlineData("NaN", "-63.1973")]
+    [InlineData("-17.7974", "Infinity")]
+    [InlineData("1e20", "-63.1973")]
+    [InlineData("-91", "-63.1973")]
+    public async Task Coordenadas_no_validas_responden_400_y_no_un_error_interno(string latitud, string longitud)
+    {
+        var respuesta = await Anonimo().GetAsync($"/api/v1/publico/casos/cercanos?categoria=bache&latitud={latitud}&longitud={longitud}");
+        await ExigirEstadoAsync(respuesta, HttpStatusCode.BadRequest);
+    }
 }

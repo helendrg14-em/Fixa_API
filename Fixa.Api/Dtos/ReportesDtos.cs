@@ -60,12 +60,12 @@ public record SolicitudDispositivo(
 
 public record FiltroCercanos(
     [Required, StringLength(20)] string Categoria,
-    [Required, Range(-90, 90)] double? Latitud,
-    [Required, Range(-180, 180)] double? Longitud);
+    [Required, Range(-90.0, 90.0)] double? Latitud,
+    [Required, Range(-180.0, 180.0)] double? Longitud);
 
 public record SolicitudApoyo(
-    [Required, Range(-90, 90)] double? Latitud,
-    [Required, Range(-180, 180)] double? Longitud,
+    [Required, Range(-90.0, 90.0)] double? Latitud,
+    [Required, Range(-180.0, 180.0)] double? Longitud,
     [Required, StringLength(64, MinimumLength = 8)] string ClaveIdempotencia,
     [EmailAddress, StringLength(120)] string? CorreoContacto,
     [StringLength(255)] string? TokenDispositivo);

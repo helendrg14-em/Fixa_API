@@ -1,3 +1,4 @@
+using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
 using Fixa.Api.Tests.Infraestructura;
 
@@ -118,6 +119,19 @@ public sealed class CierrePruebas(EntornoPruebas entorno) : PruebaApi(entorno)
         var seguimiento = await Anonimo().PostAsJsonAsync("/api/v1/publico/seguimiento", new { codigo = reporte.Codigo, clave = reporte.Clave });
 
         Assert.Equal(HttpStatusCode.OK, seguimiento.StatusCode);
-        Assert.Contains("Cerrada", await seguimiento.Content.ReadAsStringAsync());
+        var datos = await seguimiento.Content.ReadFromJsonAsync<SeguimientoSalida>();
+        Assert.Equal("Cerrada", datos!.Estado);
+        Assert.NotEmpty(datos.FotosCierre);
+    }
+
+    [Fact]
+    public async Task Antes_del_cierre_el_seguimiento_no_muestra_fotos_del_trabajo()
+    {
+        var reporte = await ReporteEnAsync(EstadoCaso.PendienteValidacion);
+
+        var seguimiento = await Anonimo().PostAsJsonAsync("/api/v1/publico/seguimiento", new { codigo = reporte.Codigo, clave = reporte.Clave });
+
+        var datos = await seguimiento.Content.ReadFromJsonAsync<SeguimientoSalida>();
+        Assert.Empty(datos!.FotosCierre);
     }
 }

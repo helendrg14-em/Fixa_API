@@ -15,6 +15,8 @@ public sealed class ConsultarSeguimiento(FixaDbContext db, VerificadorClave clav
     protected override async Task<SeguimientoSalida> RealizarAsync(long reporteId, CancellationToken cancelacion)
     {
         var rechazada = EstadoCaso.Rechazada.ABd();
+        var aprobada = EstadoResolucion.Aprobada.ABd();
+        var fotografia = TipoEvidencia.Fotografia.ABd();
         var reporte = await Db.Reportes.AsNoTracking()
             .Where(registro => registro.Id == reporteId)
             .Select(registro => new
@@ -26,6 +28,7 @@ public sealed class ConsultarSeguimiento(FixaDbContext db, VerificadorClave clav
                 registro.Caso.Estado,
                 registro.Caso.FechaCierre,
                 Categoria = registro.Caso.Categoria.Nombre,
+                CodigoCategoria = registro.Caso.Categoria.Codigo,
                 Unidad = registro.Caso.Unidad != null ? registro.Caso.Unidad.Nombre : null,
                 UltimaActualizacion = registro.Caso.EventosHistorial.Max(evento => (DateTime?)evento.FechaHora),
                 MotivoRechazo = registro.Caso.Estado != rechazada ? null : registro.Caso.EventosHistorial
@@ -37,6 +40,13 @@ public sealed class ConsultarSeguimiento(FixaDbContext db, VerificadorClave clav
                     .OrderByDescending(solicitud => solicitud.Id)
                     .Select(solicitud => new RevisionSalida(solicitud.Estado, solicitud.Respuesta, solicitud.FechaResolucion))
                     .FirstOrDefault(),
+                // Fotos del trabajo que el supervisor aprobó al cerrar el caso.
+                FotosCierre = registro.Caso.Intervenciones
+                    .Where(intervencion => intervencion.EstadoValidacion == aprobada)
+                    .SelectMany(intervencion => intervencion.Evidencias)
+                    .Where(evidencia => evidencia.Tipo == fotografia)
+                    .Select(evidencia => evidencia.Url)
+                    .ToList(),
             })
             .FirstAsync(cancelacion);
 
@@ -54,7 +64,9 @@ public sealed class ConsultarSeguimiento(FixaDbContext db, VerificadorClave clav
             reporte.Conformidad,
             revisionAbierta,
             reporte.Revision,
-            reporte.MotivoRechazo);
+            reporte.MotivoRechazo,
+            reporte.CodigoCategoria,
+            estado == EstadoCaso.Cerrada ? reporte.FotosCierre : []);
     }
 }
 

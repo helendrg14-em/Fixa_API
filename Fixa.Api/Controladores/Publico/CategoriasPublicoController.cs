@@ -20,7 +20,7 @@ public class CategoriasPublicoController(FixaDbContext db) : ControllerBase
     public async Task<ActionResult<List<CategoriaSalida>>> Listar(CancellationToken cancelacion) =>
         await CategoriasDisponibles.Activas(db)
             .OrderBy(c => c.Id)
-            .Select(c => new CategoriaSalida(c.Codigo, c.Nombre, c.Descripcion))
+            .Select(c => new CategoriaSalida(c.Codigo, c.Nombre, c.Descripcion, c.Unidad.Nombre))
             .ToListAsync(cancelacion);
 
     [HttpGet("{codigo}/tipos")]

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 
 namespace Fixa.Api.Servicios.Reportes;
 
-public sealed record CasoCercanoFila(long CasoId, string Estado, DateTime FechaCreacion, string TipoIncidencia, double DistanciaMetros, int Reportes, string? Foto);
+public sealed record CasoCercanoFila(long CasoId, string Estado, DateTime FechaCreacion, string TipoIncidencia, double DistanciaMetros, int Reportes, string? Foto, double Latitud, double Longitud);
 
 public sealed class ConsultaCasosCercanos(FixaDbContext db, IOptions<PaginacionOptions> paginacion)
 {
@@ -35,7 +35,11 @@ public sealed class ConsultaCasosCercanos(FixaDbContext db, IOptions<PaginacionO
                                    ST_SetSRID(ST_MakePoint({longitud}, {latitud}), 4326)::geography)) AS "DistanciaMetros",
                    (SELECT count(*) FROM reportes todos WHERE todos.caso_id = caso.id AND todos.eliminado_en IS NULL)::int AS "Reportes",
                    (SELECT foto.url FROM reportes original JOIN fotos_reporte foto ON foto.reporte_id = original.id
-                     WHERE original.caso_id = caso.id AND original.eliminado_en IS NULL ORDER BY original.es_apoyo, original.id, foto.id LIMIT 1) AS "Foto"
+                     WHERE original.caso_id = caso.id AND original.eliminado_en IS NULL ORDER BY original.es_apoyo, original.id, foto.id LIMIT 1) AS "Foto",
+                   (SELECT ST_Y(original.ubicacion) FROM reportes original
+                     WHERE original.caso_id = caso.id AND original.eliminado_en IS NULL ORDER BY original.es_apoyo, original.id LIMIT 1) AS "Latitud",
+                   (SELECT ST_X(original.ubicacion) FROM reportes original
+                     WHERE original.caso_id = caso.id AND original.eliminado_en IS NULL ORDER BY original.es_apoyo, original.id LIMIT 1) AS "Longitud"
             FROM casos caso
             JOIN categorias categoria ON categoria.id = caso.categoria_id
             JOIN reportes reporte ON reporte.caso_id = caso.id
@@ -60,6 +64,9 @@ public sealed class ConsultaCasosCercanos(FixaDbContext db, IOptions<PaginacionO
             (int)Math.Round(fila.DistanciaMetros),
             fila.Reportes,
             DateOnly.FromDateTime(fila.FechaCreacion),
-            fila.Foto)).ToList();
+            fila.Foto,
+            // Redondeado a 4 decimales (unos 10 m): sirve para el pin sin dar la ubicación exacta.
+            Math.Round(fila.Latitud, 4),
+            Math.Round(fila.Longitud, 4))).ToList();
     }
 }

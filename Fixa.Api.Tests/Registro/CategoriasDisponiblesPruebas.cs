@@ -6,6 +6,15 @@ namespace Fixa.Api.Tests.Registro;
 public sealed class CategoriasDisponiblesPruebas(EntornoPruebas entorno) : PruebaApi(entorno)
 {
     [Fact]
+    public async Task Cada_categoria_dice_que_unidad_la_atiende()
+    {
+        var categorias = await Anonimo().GetFromJsonAsync<List<CategoriaSalida>>("/api/v1/publico/categorias");
+
+        Assert.NotEmpty(categorias!);
+        Assert.All(categorias!, categoria => Assert.False(string.IsNullOrWhiteSpace(categoria.Unidad)));
+    }
+
+    [Fact]
     public async Task Categoria_inactiva_no_se_ofrece_en_catalogo_tipos_o_mensajes()
     {
         var reporte = await RegistrarReporteAsync();

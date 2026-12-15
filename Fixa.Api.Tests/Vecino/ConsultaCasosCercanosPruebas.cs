@@ -42,7 +42,7 @@ public sealed class ConsultaCasosCercanosPruebas(EntornoPruebas entorno) : Prueb
             Assert.DoesNotContain("privado-token", json);
             using var documento = JsonDocument.Parse(json);
             var propiedades = documento.RootElement[0].EnumerateObject().Select(p => p.Name).Order().ToArray();
-            Assert.Equal(new[] { "casoId", "desde", "distanciaMetros", "estado", "foto", "tipo", "vecinosQueReportaron" }, propiedades);
+            Assert.Equal(new[] { "casoId", "desde", "distanciaMetros", "estado", "foto", "latitud", "longitud", "tipo", "vecinosQueReportaron" }, propiedades);
         }
         finally
         {

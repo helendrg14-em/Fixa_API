@@ -90,12 +90,14 @@ public record SeguimientoSalida(
     bool? Conformidad,
     DateTime? RevisionDisponibleHasta,
     RevisionSalida? Revision,
-    string? MotivoRechazo);
+    string? MotivoRechazo,
+    string CodigoCategoria,
+    List<string> FotosCierre);
 
 public record RevisionSalida(string Estado, string? Respuesta, DateTime? FechaResolucion);
 
-public record CasoCercanoPublico(long CasoId, string Estado, string Tipo, int DistanciaMetros, int VecinosQueReportaron, DateOnly Desde, string? Foto);
+public record CasoCercanoPublico(long CasoId, string Estado, string Tipo, int DistanciaMetros, int VecinosQueReportaron, DateOnly Desde, string? Foto, double Latitud, double Longitud);
 
-public record CategoriaSalida(string Codigo, string Nombre, string Descripcion);
+public record CategoriaSalida(string Codigo, string Nombre, string Descripcion, string Unidad);
 
 public record TipoIncidenciaSalida(string Valor, string Texto);

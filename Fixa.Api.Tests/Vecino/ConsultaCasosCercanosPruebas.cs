@@ -34,13 +34,15 @@ public sealed class ConsultaCasosCercanosPruebas(EntornoPruebas entorno) : Prueb
             Assert.InRange(filas[posicionSegunda].DistanciaMetros, 1, 30);
             Assert.DoesNotContain(filas, c => c.CasoId == distante.CasoId || c.CasoId == otraCategoria.CasoId || c.CasoId == oculto.CasoId);
             Assert.NotNull(filas[posicionPrimera].Foto);
+            Assert.Equal(Math.Round(latitud, 4), filas[posicionPrimera].Latitud);
+            Assert.Equal(Math.Round(longitud, 4), filas[posicionPrimera].Longitud);
             Assert.DoesNotContain(primero.Codigo, json);
             Assert.DoesNotContain(primero.Clave, json);
             Assert.DoesNotContain("privado@", json);
             Assert.DoesNotContain("privado-token", json);
             using var documento = JsonDocument.Parse(json);
             var propiedades = documento.RootElement[0].EnumerateObject().Select(p => p.Name).Order().ToArray();
-            Assert.Equal(new[] { "casoId", "desde", "distanciaMetros", "estado", "foto", "tipo", "vecinosQueReportaron" }, propiedades);
+            Assert.Equal(new[] { "casoId", "desde", "distanciaMetros", "estado", "foto", "latitud", "longitud", "tipo", "vecinosQueReportaron" }, propiedades);
         }
         finally
         {

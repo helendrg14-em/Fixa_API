@@ -1,3 +1,4 @@
+using Fixa.Api.Configuracion;
 using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
@@ -7,6 +8,7 @@ using Fixa.Api.Servicios.Notificaciones;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Fixa.Api.Controladores.Panel;
 
@@ -16,9 +18,9 @@ namespace Fixa.Api.Controladores.Panel;
 [Produces("application/json")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
-public sealed class NotificacionesController(FixaDbContext db, ServicioNotificaciones servicio) : ControllerBase
+public sealed class NotificacionesController(FixaDbContext db, ServicioNotificaciones servicio,
+    IOptions<PaginacionOptions> paginacion) : ControllerBase
 {
-    private const int Maximo = 200;
 
     [HttpGet]
     [EndpointSummary("Listar los avisos enviados")]
@@ -38,7 +40,7 @@ public sealed class NotificacionesController(FixaDbContext db, ServicioNotificac
         if (casoId is long caso)
             consulta = consulta.Where(n => n.Reporte.CasoId == caso);
 
-        return await consulta.OrderByDescending(n => n.Id).Take(Maximo).Select(Salida).ToListAsync(cancelacion);
+        return await consulta.OrderByDescending(n => n.Id).Take(paginacion.Value.MaximoNotificaciones).Select(Salida).ToListAsync(cancelacion);
     }
 
     [HttpGet("{id:long}")]

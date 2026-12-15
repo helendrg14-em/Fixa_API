@@ -17,21 +17,21 @@ public class CategoriasPublicoController(FixaDbContext db) : ControllerBase
     [HttpGet]
     [EndpointSummary("Listar las categorías activas")]
     [ProducesResponseType<List<CategoriaSalida>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<List<CategoriaSalida>>> Listar() =>
-        await db.Categorias.AsNoTracking()
-            .Where(c => c.Activa)
+    public async Task<ActionResult<List<CategoriaSalida>>> Listar(CancellationToken cancelacion) =>
+        await CategoriasDisponibles.Activas(db)
             .OrderBy(c => c.Id)
             .Select(c => new CategoriaSalida(c.Codigo, c.Nombre, c.Descripcion))
-            .ToListAsync();
+            .ToListAsync(cancelacion);
 
     [HttpGet("{codigo}/tipos")]
     [EndpointSummary("Listar los tipos de incidencia de una categoría")]
     [EndpointDescription("El parámetro de ruta codigo identifica la categoría.")]
     [ProducesResponseType<List<TipoIncidenciaSalida>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public ActionResult<List<TipoIncidenciaSalida>> Tipos(string codigo)
+    public async Task<ActionResult<List<TipoIncidenciaSalida>>> Tipos(string codigo, CancellationToken cancelacion)
     {
-        if (!ValoresBd.TryDesdeBd<CodigoCategoria>(codigo, out var categoria))
+        if (!ValoresBd.TryDesdeBd<CodigoCategoria>(codigo, out var categoria)
+            || !await CategoriasDisponibles.Activas(db).AnyAsync(c => c.Codigo == categoria.ABd(), cancelacion))
             throw new NoEncontradoException("La categoría no existe.");
 
         return CreadorCategoria.Para(categoria).Tipos()

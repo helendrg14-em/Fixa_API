@@ -1,3 +1,4 @@
+using Fixa.Api.Configuracion;
 using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
@@ -6,17 +7,20 @@ using Fixa.Api.Servicios.Casos;
 using Fixa.Api.Servicios.Fotos;
 using Fixa.Api.Servicios.Reportes;
 using Fixa.Api.Servicios.Reportes.AccionesVecino;
+using Fixa.Api.Servicios.Reportes.Categorias;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Fixa.Api.Controladores.Publico;
 
 [ApiController]
 [AllowAnonymous]
 [Route("api/v1/publico")]
-public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorCasos gestor) : ControllerBase
+public class ReportesController(FixaDbContext db, CargaFotos carga, GestorCasos gestor, VerificadorClave claves,
+    ValidadorFoto validador, IOptions<ReglasOptions> reglas) : ControllerBase
 {
     [HttpPost("reportes")]
     [Consumes("multipart/form-data")]
@@ -31,10 +35,10 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
     public async Task<IActionResult> Registrar([FromForm] SolicitudReporte solicitud, CancellationToken cancelacion)
     {
         var codigo = ValoresBd.TryDesdeBd<CodigoCategoria>(solicitud.Categoria, out var valor) ? valor.ABd() : null;
-        var categoria = await db.Categorias.AsNoTracking().FirstOrDefaultAsync(c => c.Codigo == codigo && c.Activa, cancelacion)
+        var categoria = await CategoriasDisponibles.Activas(db).FirstOrDefaultAsync(c => c.Codigo == codigo, cancelacion)
             ?? throw new ReglaNegocioException("La categoría no existe.");
 
-        var resultado = await new ReporteBuilder(db, almacen, categoria, CanalOrigen.AppMovil)
+        var resultado = await new ReporteBuilder(db, carga, claves, validador, categoria, CanalOrigen.AppMovil)
             .EnUbicacion(solicitud.Latitud, solicitud.Longitud)
             .ConTipo(solicitud.TipoIncidencia)
             .ConDescripcion(solicitud.Descripcion)
@@ -59,7 +63,7 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult<SeguimientoSalida>> Seguimiento(SolicitudSeguimiento solicitud, CancellationToken cancelacion) =>
-        await new ConsultarSeguimiento(db).EjecutarAsync(solicitud.Codigo, solicitud.Clave, cancelacion);
+        await new ConsultarSeguimiento(db, claves, reglas).EjecutarAsync(solicitud.Codigo, solicitud.Clave, cancelacion);
 
     [HttpPost("revisiones")]
     [EnableRateLimiting(Limites.Consulta)]
@@ -71,7 +75,7 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> SolicitarRevision(SolicitudRevisionCierre solicitud, CancellationToken cancelacion)
     {
-        await new SolicitarRevisionCierre(db, gestor, solicitud.Motivo.Trim())
+        await new SolicitarRevisionCierre(db, claves, gestor, solicitud.Motivo.Trim())
             .EjecutarAsync(solicitud.Codigo, solicitud.Clave, cancelacion);
         return StatusCode(StatusCodes.Status201Created, new MensajeSalida("Recibimos tu solicitud. El supervisor la revisará."));
     }
@@ -87,7 +91,7 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
     public async Task<IActionResult> Conformidad(SolicitudConformidad solicitud, CancellationToken cancelacion)
     {
         var conforme = solicitud.Conforme!.Value;
-        await new RegistrarConformidad(db, gestor, conforme).EjecutarAsync(solicitud.Codigo, solicitud.Clave, cancelacion);
+        await new RegistrarConformidad(db, claves, gestor, conforme).EjecutarAsync(solicitud.Codigo, solicitud.Clave, cancelacion);
         return Ok(new MensajeSalida(conforme
             ? "Gracias por confirmar la solución."
             : "Registramos que no estás conforme. Puedes pedir que se revise el cierre."));
@@ -103,7 +107,7 @@ public class ReportesController(FixaDbContext db, IAlmacenFotos almacen, GestorC
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Dispositivo(SolicitudDispositivo solicitud, CancellationToken cancelacion)
     {
-        await new ActualizarDispositivo(db, solicitud.TokenDispositivo).EjecutarAsync(solicitud.Codigo, solicitud.Clave, cancelacion);
+        await new ActualizarDispositivo(db, claves, solicitud.TokenDispositivo).EjecutarAsync(solicitud.Codigo, solicitud.Clave, cancelacion);
         return NoContent();
     }
 }

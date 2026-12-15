@@ -16,10 +16,12 @@ public sealed record DatosApoyo(
     string? CorreoContacto,
     string? TokenDispositivo);
 
-public sealed class RegistroApoyo(FixaDbContext db)
+public sealed class RegistroApoyo(FixaDbContext db, VerificadorClave claves)
 {
     public async Task<ReporteRegistrado> RegistrarAsync(DatosApoyo apoyo, CancellationToken cancelacion)
     {
+        if (!Coordenadas.SonValidas(apoyo.Latitud, apoyo.Longitud))
+            throw new ReglaNegocioException("Marca en el mapa dónde está el problema.");
         var correo = Limpiar(apoyo.CorreoContacto)?.ToLowerInvariant();
         var token = Limpiar(apoyo.TokenDispositivo);
         CadenasDeValidacion.ParaApoyo().Exigir(new DatosAValidar(
@@ -32,7 +34,8 @@ public sealed class RegistroApoyo(FixaDbContext db)
         {
             return await GuardarAsync(apoyo, correo, token, cancelacion);
         }
-        catch (DbUpdateException error) when (error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException error) when (error.InnerException is PostgresException
+            { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "reportes_clave_idempotencia_unique" })
         {
             db.ChangeTracker.Clear();
             return await BuscarExistenteAsync(apoyo.ClaveIdempotencia, cancelacion)
@@ -65,7 +68,7 @@ public sealed class RegistroApoyo(FixaDbContext db)
             Ubicacion = original.Ubicacion,
             TipoIncidencia = original.TipoIncidencia,
             Codigo = await CodigoSeguimiento.SiguienteAsync(db, cancelacion),
-            ClaveHash = VerificadorClave.Hash(clave, VerificadorClave.CostoClaveVecino),
+            ClaveHash = claves.HashVecino(clave),
             Descripcion = "Apoyo de un vecino al caso existente.",
             CanalOrigen = CanalOrigen.AppMovil.ABd(),
             EsApoyo = true,
@@ -108,7 +111,7 @@ public sealed class RegistroApoyo(FixaDbContext db)
     }
 
     private Task<ReporteRegistrado?> BuscarExistenteAsync(string claveIdempotencia, CancellationToken cancelacion) =>
-        CodigoSeguimiento.YaRegistradoAsync(db, claveIdempotencia, cancelacion);
+        CodigoSeguimiento.YaRegistradoAsync(db, claves, claveIdempotencia, cancelacion);
 
     private static string? Limpiar(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
 }

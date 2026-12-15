@@ -1,13 +1,16 @@
+using Fixa.Api.Configuracion;
 using Fixa.Api.Datos;
 using Fixa.Api.Dtos;
 using Fixa.Api.Modelos;
+using Fixa.Api.Seguridad;
 using Fixa.Api.Servicios.Casos;
 using Fixa.Api.Servicios.Reportes.Validacion;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Fixa.Api.Servicios.Reportes.AccionesVecino;
 
-public sealed class ConsultarSeguimiento(FixaDbContext db) : AccionDelVecino<SeguimientoSalida>(db)
+public sealed class ConsultarSeguimiento(FixaDbContext db, VerificadorClave claves, IOptions<ReglasOptions> reglas) : AccionDelVecino<SeguimientoSalida>(db, claves)
 {
     protected override async Task<SeguimientoSalida> RealizarAsync(long reporteId, CancellationToken cancelacion)
     {
@@ -38,7 +41,7 @@ public sealed class ConsultarSeguimiento(FixaDbContext db) : AccionDelVecino<Seg
             .FirstAsync(cancelacion);
 
         var estado = ValoresBd.DesdeBd<EstadoCaso>(reporte.Estado);
-        var revisionAbierta = estado == EstadoCaso.Cerrada ? reporte.FechaCierre?.AddDays(GestorCasos.DiasParaRevision) : null;
+        var revisionAbierta = estado == EstadoCaso.Cerrada ? reporte.FechaCierre?.AddDays(reglas.Value.DiasParaRevision) : null;
         return new SeguimientoSalida(
             reporte.Codigo,
             estado.Texto(),
@@ -55,7 +58,7 @@ public sealed class ConsultarSeguimiento(FixaDbContext db) : AccionDelVecino<Seg
     }
 }
 
-public sealed class SolicitarRevisionCierre(FixaDbContext db, GestorCasos gestor, string motivo) : AccionDelVecino<bool>(db)
+public sealed class SolicitarRevisionCierre(FixaDbContext db, VerificadorClave claves, GestorCasos gestor, string motivo) : AccionDelVecino<bool>(db, claves)
 {
     protected override async Task<bool> RealizarAsync(long reporteId, CancellationToken cancelacion)
     {
@@ -64,7 +67,7 @@ public sealed class SolicitarRevisionCierre(FixaDbContext db, GestorCasos gestor
     }
 }
 
-public sealed class RegistrarConformidad(FixaDbContext db, GestorCasos gestor, bool conforme) : AccionDelVecino<bool>(db)
+public sealed class RegistrarConformidad(FixaDbContext db, VerificadorClave claves, GestorCasos gestor, bool conforme) : AccionDelVecino<bool>(db, claves)
 {
     protected override async Task<bool> RealizarAsync(long reporteId, CancellationToken cancelacion)
     {
@@ -73,7 +76,7 @@ public sealed class RegistrarConformidad(FixaDbContext db, GestorCasos gestor, b
     }
 }
 
-public sealed class ActualizarDispositivo(FixaDbContext db, string? tokenDispositivo) : AccionDelVecino<bool>(db)
+public sealed class ActualizarDispositivo(FixaDbContext db, VerificadorClave claves, string? tokenDispositivo) : AccionDelVecino<bool>(db, claves)
 {
     private readonly string? tokenLimpio = string.IsNullOrWhiteSpace(tokenDispositivo) ? null : tokenDispositivo.Trim();
 

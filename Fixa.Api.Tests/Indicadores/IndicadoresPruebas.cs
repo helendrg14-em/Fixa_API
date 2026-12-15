@@ -43,11 +43,22 @@ public sealed class IndicadoresPruebas(EntornoPruebas entorno) : PruebaApi(entor
     [InlineData("?desde=2026-02-01&hasta=2026-01-01")]
     [InlineData("?desde=2024-01-01&hasta=2026-01-01")]
     [InlineData("?categoria=drenaje")]
+    [InlineData("?hasta=9999-12-31")]
+    [InlineData("?hasta=0001-01-01")]
     public async Task Filtros_invalidos_son_rechazados(string filtro)
     {
         var supervisor = await ComoAsync(Usuarios.SupervisorVialidad);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await supervisor.GetAsync($"/api/v1/panel/indicadores{filtro}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Indicadores_conserva_el_periodo_predeterminado_de_30_dias()
+    {
+        using var administrador = await ComoAsync(Usuarios.Administrador);
+        var salida = await administrador.GetFromJsonAsync<Fixa.Api.Dtos.IndicadoresSalida>("/api/v1/panel/indicadores");
+
+        Assert.Equal(29, salida!.Periodo.Hasta.DayNumber - salida.Periodo.Desde.DayNumber);
     }
 
     [Fact]

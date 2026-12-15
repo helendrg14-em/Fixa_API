@@ -1,16 +1,20 @@
+using Fixa.Api.Configuracion;
 using Fixa.Api.Datos;
 using Fixa.Api.Modelos;
 using Fixa.Api.Modelos.Entidades;
 using Fixa.Api.Servicios.Fotos;
 using Fixa.Api.Servicios.Notificaciones;
+using Fixa.Api.Servicios.Reportes.Categorias;
+using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fixa.Api.Servicios.Casos;
 
 public sealed class GestorCasos(
-    FixaDbContext db, PlazoAtencion plazos, IAlmacenFotos almacen, ServicioNotificaciones avisos, ILogger<GestorCasos> log)
+    FixaDbContext db, PlazoAtencion plazos, IAlmacenFotos almacen, ServicioNotificaciones avisos, ILogger<GestorCasos> log,
+    IOptions<ReglasOptions> reglas, ValidadorFoto validador, CargaFotos carga)
 {
-    public const int DiasParaRevision = 15;
+    private int DiasParaRevision => reglas.Value.DiasParaRevision;
 
     private static readonly EstadoCaso[] cambiosDirectos = [EstadoCaso.EnRevision, EstadoCaso.Rechazada];
 
@@ -34,7 +38,7 @@ public sealed class GestorCasos(
             if (estado is not (EstadoCaso.Recibida or EstadoCaso.EnRevision or EstadoCaso.Asignada))
                 throw new ReglaNegocioException("La categoría solo se corrige antes de programar el trabajo.");
 
-            var nueva = await db.Categorias.AsNoTracking().FirstOrDefaultAsync(c => c.Codigo == codigo.ABd() && c.Activa, cancelacion)
+            var nueva = await CategoriasDisponibles.Activas(db).FirstOrDefaultAsync(c => c.Codigo == codigo.ABd(), cancelacion)
                 ?? throw new ReglaNegocioException("La categoría no existe.");
             if (nueva.Id == caso.CategoriaId)
                 throw new ReglaNegocioException("El caso ya tiene esa categoría.");
@@ -141,11 +145,15 @@ public sealed class GestorCasos(
         var casoId = await db.Intervenciones.Where(i => i.Id == intervencionId).Select(i => (long?)i.CasoId).FirstOrDefaultAsync(cancelacion)
             ?? throw new NoEncontradoException();
 
-        await EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId), cancelacion, async caso =>
+        await EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId, soloSupervisor: true), cancelacion, async caso =>
         {
             var intervencion = await db.Intervenciones.FirstAsync(i => i.Id == intervencionId, cancelacion);
             if (intervencion.EstadoValidacion != EstadoResolucion.Pendiente.ABd())
                 throw new ReglaNegocioException("Esta intervención ya fue validada.");
+            if (intervencion.TecnicoId == supervisorId)
+                throw new UnauthorizedAccessException();
+            if (aprobar && !await db.Evidencias.AnyAsync(e => e.IntervencionId == intervencionId, cancelacion))
+                throw new ReglaNegocioException("No se puede cerrar un caso sin evidencia de la intervención.");
             if (!aprobar && string.IsNullOrWhiteSpace(observacion))
                 throw new ReglaNegocioException("Indica la observación para el técnico.");
 
@@ -169,6 +177,8 @@ public sealed class GestorCasos(
         await EjecutarAsync(casoId, supervisorId, DeSuUnidad(supervisorId), cancelacion, async caso =>
         {
             var solicitud = await db.SolicitudesRevision.FirstAsync(s => s.Id == solicitudId, cancelacion);
+            if (Estado(caso) != EstadoCaso.Cerrada)
+                throw new ReglaNegocioException("Solo se puede responder la revisión de un caso cerrado.");
             if (solicitud.Estado != EstadoResolucion.Pendiente.ABd())
                 throw new ReglaNegocioException("Esta solicitud ya fue respondida.");
             if (!aceptar && string.IsNullOrWhiteSpace(respuesta))
@@ -208,30 +218,32 @@ public sealed class GestorCasos(
             throw new ReglaNegocioException("Primero inicia la atención del caso.");
         if (tipo == TipoEvidencia.ActaTecnica && string.IsNullOrWhiteSpace(descripcion))
             throw new ReglaNegocioException("Explica por qué se adjunta un acta técnica en lugar de una foto del trabajo.");
-        ValidadorFoto.Validar(fotos, obligatoria: true);
+        validador.Validar(fotos, obligatoria: true);
 
-        var guardadas = new List<FotoGuardada>();
-        foreach (var foto in fotos)
+        var guardadas = await carga.GuardarAsync(fotos, cancelacion);
+        try
         {
-            await using var contenido = foto.OpenReadStream();
-            guardadas.Add(await almacen.GuardarAsync(contenido, cancelacion));
-        }
-
-        await EjecutarAsync(casoId, tecnicoId, DeSuCuadrilla(tecnicoId), cancelacion, async caso =>
-        {
-            if (await db.Intervenciones.AnyAsync(i => i.CasoId == caso.Id && i.EstadoValidacion == EstadoResolucion.Pendiente.ABd(), cancelacion))
-                throw new ReglaNegocioException("Ya hay una intervención esperando la validación del supervisor.");
-
-            db.Intervenciones.Add(new Intervencion
+            await EjecutarAsync(casoId, tecnicoId, DeSuCuadrilla(tecnicoId), cancelacion, async caso =>
             {
-                CasoId = caso.Id,
-                TecnicoId = tecnicoId,
-                TrabajoRealizado = trabajo,
-                EstadoValidacion = EstadoResolucion.Pendiente.ABd(),
-                Evidencias = guardadas.Select(f => new Evidencia { Tipo = tipo.ABd(), Url = f.Url, Descripcion = descripcion }).ToList(),
+                if (await db.Intervenciones.AnyAsync(i => i.CasoId == caso.Id && i.EstadoValidacion == EstadoResolucion.Pendiente.ABd(), cancelacion))
+                    throw new ReglaNegocioException("Ya hay una intervención esperando la validación del supervisor.");
+
+                db.Intervenciones.Add(new Intervencion
+                {
+                    CasoId = caso.Id,
+                    TecnicoId = tecnicoId,
+                    TrabajoRealizado = trabajo,
+                    EstadoValidacion = EstadoResolucion.Pendiente.ABd(),
+                    Evidencias = guardadas.Select(f => new Evidencia { Tipo = tipo.ABd(), Url = f.Url, Descripcion = descripcion }).ToList(),
+                });
+                return Transicion(caso, EstadoCaso.PendienteValidacion, TipoEvento.Intervencion, "Intervención registrada; espera la validación del supervisor.", null);
             });
-            return Transicion(caso, EstadoCaso.PendienteValidacion, TipoEvento.Intervencion, "Intervención registrada; espera la validación del supervisor.", null);
-        });
+        }
+        catch (Exception error) when (error is ReglaNegocioException or NoEncontradoException or DbUpdateException or UnauthorizedAccessException)
+        {
+            await carga.DescartarAsync(guardadas);
+            throw;
+        }
     }
 
     public async Task SolicitarRevisionAsync(long reporteId, string motivo, CancellationToken cancelacion)
@@ -349,13 +361,15 @@ public sealed class GestorCasos(
         }
     }
 
-    private Permiso DeSuUnidad(long usuarioId) => (casoId, cancelacion) =>
-        db.Casos.AnyAsync(c => c.Id == casoId && db.Usuarios.Any(u => u.Id == usuarioId && u.Activo
-            && (u.Rol == Roles.Administrador || (u.UnidadId != null && u.UnidadId == c.UnidadId))), cancelacion);
+    private Permiso DeSuUnidad(long usuarioId, bool soloSupervisor = false) => (casoId, cancelacion) =>
+        db.Casos.AnyAsync(c => c.Id == casoId && db.Usuarios.Any(u => u.Id == usuarioId && u.Activo && !u.DebeRegistrarPassword
+            && ((!soloSupervisor && u.Rol == Roles.Administrador)
+                || (u.Rol == Roles.Supervisor && u.UnidadId != null && u.UnidadId == c.UnidadId))), cancelacion);
 
     private Permiso DeSuCuadrilla(long tecnicoId) => (casoId, cancelacion) =>
         db.Programaciones.AnyAsync(p => p.CasoId == casoId && p.Vigente
-            && db.Usuarios.Any(u => u.Id == tecnicoId && u.CuadrillaId != null && u.CuadrillaId == p.CuadrillaId), cancelacion);
+            && db.Usuarios.Any(u => u.Id == tecnicoId && u.Activo && !u.DebeRegistrarPassword
+                && u.Rol == Roles.Tecnico && u.CuadrillaId != null && u.CuadrillaId == p.CuadrillaId), cancelacion);
 
     private static readonly Permiso SinRestriccion = (_, _) => Task.FromResult(true);
 

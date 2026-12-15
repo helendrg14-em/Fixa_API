@@ -51,13 +51,13 @@ public sealed class ContratoOpenApiPruebas(EntornoPruebas entorno) : PruebaApi(e
         Assert.True(registro.GetProperty("responses").TryGetProperty("200", out _));
         var multipart = registro.GetProperty("requestBody").GetProperty("content").GetProperty("multipart/form-data");
         var formulario = Esquema(raiz, multipart.GetProperty("schema"));
-        Assert.True(formulario.GetProperty("properties").TryGetProperty("fotos", out _));
-        Assert.True(formulario.GetProperty("properties").TryGetProperty("latitud", out _));
-        Assert.True(formulario.GetProperty("properties").TryGetProperty("longitud", out _));
+        Assert.True(TieneCampo(formulario, "fotos"));
+        Assert.True(TieneCampo(formulario, "latitud"));
+        Assert.True(TieneCampo(formulario, "longitud"));
 
         var cercanos = Operacion(rutas, "/api/v1/publico/casos/cercanos", "get");
         var nombresParametros = cercanos.GetProperty("parameters").EnumerateArray()
-            .Select(parametro => parametro.GetProperty("name").GetString()).ToHashSet();
+            .Select(parametro => parametro.GetProperty("name").GetString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         Assert.Contains("categoria", nombresParametros);
         Assert.Contains("latitud", nombresParametros);
         Assert.Contains("longitud", nombresParametros);
@@ -69,6 +69,11 @@ public sealed class ContratoOpenApiPruebas(EntornoPruebas entorno) : PruebaApi(e
         Assert.True(raiz.GetProperty("components").GetProperty("schemas").TryGetProperty("CategoriaSalida", out _));
         Assert.True(raiz.GetProperty("components").GetProperty("schemas").TryGetProperty("SeguimientoSalida", out _));
     }
+
+    // Los campos del formulario y de la consulta se leen sin distinguir mayúsculas: Swagger los
+    // escribe como las propiedades del DTO (Fotos, Latitud) y la app los envía en minúscula.
+    private static bool TieneCampo(JsonElement formulario, string campo) =>
+        formulario.GetProperty("properties").EnumerateObject().Any(p => string.Equals(p.Name, campo, StringComparison.OrdinalIgnoreCase));
 
     private static JsonElement Operacion(JsonElement rutas, string ruta, string verbo) => rutas.GetProperty(ruta).GetProperty(verbo);
 
